@@ -72,4 +72,4 @@ Some names in the code and the tables differ from the article.
 
 ## Data and code availability
 
-The source code and loop tables share one [Zenodo record](https://zenodo.org/records/25197952). Hi-C maps and third-party annotations retain their original licences.
+The source code and loop tables share one [Zenodo record](https://zenodo.org/records/25220192). Hi-C maps and third-party annotations retain their original licences.
