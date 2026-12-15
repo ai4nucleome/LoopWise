@@ -1,0 +1,14 @@
+bioframe
+cooler
+cooltools
+cytoolz
+dynamicTreeCut
+h5py
+numba
+numpy
+pandas
+psycopg[binary]
+pybbi
+scikit-learn
+scipy
+torch
