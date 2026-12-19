@@ -10,7 +10,8 @@ import json
 from pathlib import Path
 import numpy as np
 
-from annotate_catalog import CATALOG, ANNOT, CHROMS, json_write, table
+from annotate_catalog import ANNOT, BIN, CATALOG, CHROMS, FLANK, json_write, table
+import settings  # noqa: E402  (database/ is on sys.path via annotate_catalog)
 from prepare_references import sha256
 
 VERSION = 'final_joint_gene_explorer_v2'
@@ -50,11 +51,11 @@ def main():
     out.mkdir(exist_ok=True)
     samples_path = CATALOG / 'samples.json'
     samples = load(samples_path)
-    assert [s['index'] for s in samples] == list(range(155))
+    assert [s['sample_idx'] for s in samples] == list(range(len(samples)))
     genes_path = base / 'genes.tsv.gz'
     genes = {g['gene_id']: g for g in read_table(genes_path)}
     raw_genes = load(CATALOG / 'genes.json.gz')
-    assert len(genes) == len(raw_genes) == 75024
+    assert len(genes) == len(raw_genes)
     categories = Counter()
     functional_rows, gene_rows, sample_rows, ccre_rows, pp_rows = [], [], [], [], []
     reverse_count = 0
@@ -83,8 +84,8 @@ def main():
                    'genes':{},'loops':set()} for cid,c in ccre_features.items()}
         for row in shard['loops']:
             lid, start1, start2 = row[:3]
-            a1 = ann['anchors'][f'{chrom}:{start1}-{start1+5000}']
-            a2 = ann['anchors'][f'{chrom}:{start2}-{start2+5000}']
+            a1 = ann['anchors'][f'{chrom}:{start1}-{start1+BIN}']
+            a2 = ann['anchors'][f'{chrom}:{start2}-{start2+BIN}']
             kind = functional_class(a1['promoters'], a2['promoters'], a1['ccres'], a2['ccres'])
             categories[kind] += 1
             functional_rows.append((lid, chrom, start1, start2, kind, len(a1['promoters']),len(a2['promoters']),len(a1['ccres']),len(a2['ccres'])))
@@ -133,7 +134,7 @@ def main():
                                   len({(by_id[lid][1],by_id[lid][2]) for lid in ids}),len(supported)))
             supported_samples = np.flatnonzero(own)
             member_samples = np.flatnonzero(memberships)
-            backgrounds = {samples[i]['cell'] for i in supported_samples}
+            backgrounds = {samples[i]['background_id'] for i in supported_samples}
             record = {'gene_id':gid,'symbol':g['symbol'],'chrom':chrom,'start':int(g['start']),'end':int(g['end']),
                 'strand':g['strand'],'biotype':g['biotype'],'tss':int(g['gene_level_tss']),
                 'gene_body_group_loops':len(body),'promoter_group_loops':len(prom),
@@ -145,16 +146,16 @@ def main():
             gene_rows.append(record)
             # Only nonzero sample annotations are stored; zeros remain implicit.
             for i in member_samples:
-                sample_rows.append((gid,g['symbol'],samples[i]['id'],samples[i]['cell'],
+                sample_rows.append((gid,g['symbol'],samples[i]['sample_id'],samples[i]['background_id'],
                                     int(own[i]),int(memberships[i]-own[i]),int(memberships[i])))
         reverse_count += len(reverse)
         print(f'[gene database] {chrom}: {len(by_id):,} loops, {len(reverse):,} loop-anchor cCREs',flush=True)
     release = load(CATALOG / 'release.json')
     assert (total_loops, total_member, total_own) == (release['groupLoops'], release['annotations'], release['supportingAssociations'])
-    assert len(gene_rows) == 75024 and len({g['gene_id'] for g in gene_rows}) == 75024
+    assert {g['gene_id'] for g in gene_rows} == set(genes) and len(gene_rows) == len(genes)
     assert sum(categories.values()) == total_loops
     table(out/'gene_catalog.tsv.gz',list(gene_rows[0]),([r[k] for k in gene_rows[0]] for r in gene_rows))
-    table(out/'gene_sample_connections.tsv.gz',['gene_id','symbol','sample_id','biological_background','own_evidence_group_loops','group_inferred_group_loops','group_annotated_loops'],sample_rows)
+    table(out/'gene_sample_connections.tsv.gz',['gene_id','symbol','sample_id','biosample_group_id','own_evidence_group_loops','group_inferred_group_loops','group_annotated_loops'],sample_rows)
     table(out/'gene_ccre_connections.tsv.gz',['gene_id','symbol','ccre_id','chrom','start','end','native_class','group_loop_records','coordinate_pairs','supporting_samples'],ccre_rows)
     table(out/'promoter_promoter_connections.tsv.gz',['gene_id_1','symbol_1','gene_id_2','symbol_2','group_loop_id','chrom','start1','start2','group_id','supporting_samples','gene_1_anchor_side','gene_2_anchor_side'],pp_rows)
     table(out/'loop_functional_annotations.tsv.gz',['group_loop_id','chrom','start1','start2','functional_class','n_promoters_1','n_promoters_2','n_ccres_1','n_ccres_2'],functional_rows)
@@ -179,8 +180,8 @@ def main():
             'sample_counts':'Promoter-associated group-loop records per sample; coordinate-identical groups remain distinct.',
             'promoter_promoter_orientation':'Gene IDs are canonically sorted; gene_1_anchor_side/gene_2_anchor_side map them to BEDPE anchor 1/2. No change to loop coordinates.',
             'functional_class':'Mutually exclusive priority: promoter-promoter; promoter-cCRE; promoter-other; cCRE-cCRE; cCRE-other; other-other.',
-            'ccre':'Standard ENCODE Registry V4 native class. Not sample-specific activity or causal target evidence.',
-            'promoter':'Existing GENCODE49 gene-level TSS +/-2 kb; no silent expansion to alternative transcripts.'}}
+            'ccre':settings.source_label('ccre')+' native class. Not sample-specific activity or causal target evidence.',
+            'promoter':settings.source_label('gencode')+f' gene-level TSS +/-{FLANK} bp; alternative transcripts are not added.'}}
     json_write(out/'summary.json',summary)
     json_write(out/'analysis_manifest.json',{'version':VERSION,'inputs':{str(p):sha256(p) for p in source_files},
         'outputs':{p.name:sha256(p) for p in out.glob('*.tsv*')}})

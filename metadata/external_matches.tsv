@@ -1,0 +1,95 @@
+sample_name	sample_state	resource	external_name	match_level
+22Rv1	22Rv1	SEdb	22Rv1	cell line
+22Rv1	22Rv1	ReMap	22Rv1	name
+A549	A549	SEdb	A549	cell line
+A549	A549	ReMap	A-549	name
+CD34+ HSPC	CD34+ HSPC	SEdb	CD34	cell type
+CD34+ HSPC	CD34+ HSPC	ReMap	CD34	name
+CD34+ HSPC	CD34+ HSPC	ReMap	HSPC	name
+CD4+ T cell	CD4+ T cell	SEdb	T cell	cell type
+CD4+ T cell	CD4+ T cell	SEdb	T-cell	cell type
+CD4+ T cell	CD4+ T cell	ReMap	CD4	name
+CD4+ T cell	CD4+ T cell	ReMap	T-cell	name
+Cerebellar astrocyte	Cerebellar astrocyte	SEdb	astrocyte	cell type
+Cerebellar astrocyte	Cerebellar astrocyte	ReMap	astrocyte	name
+CUTLL1	CUTLL1	ReMap	CUTLL1	name
+CyT49 hESC	Definitive endoderm	SEdb	endodermal-cell	cell type
+CyT49 hESC	Definitive endoderm	ReMap	endoderm	cell type
+CyT49 hESC	Pancreatic endoderm / progenitor	SEdb	differentiated hESCs Early pancreatic progenitor cells	cell type
+CyT49 hESC	Pancreatic endoderm / progenitor	SEdb	differentiated hESCs Late pancreatic progenitor cells	cell type
+CyT49 hESC	Pancreatic endoderm / progenitor	SEdb	ES-derived progenitors Pancreatic Progenitors 1 WT	cell type
+CyT49 hESC	Pancreatic endoderm / progenitor	ReMap	pancreatic-progenitor	cell type
+CyT49 hESC	Undifferentiated hESC	ReMap	hESC	cell type
+GM12878	GM12878	SEdb	GM12878	cell line
+GM12878	GM12878	ReMap	GM12878	name
+H1 hESC	Definitive endoderm	SEdb	endodermal-cell	cell type
+H1 hESC	Definitive endoderm	ReMap	endoderm	cell type
+H1 hESC	Pancreatic endoderm / progenitor	SEdb	differentiated hESCs Early pancreatic progenitor cells	cell type
+H1 hESC	Pancreatic endoderm / progenitor	SEdb	differentiated hESCs Late pancreatic progenitor cells	cell type
+H1 hESC	Pancreatic endoderm / progenitor	SEdb	ES-derived progenitors Pancreatic Progenitors 1 WT	cell type
+H1 hESC	Pancreatic endoderm / progenitor	ReMap	pancreatic-progenitor	cell type
+H1 hESC	Undifferentiated hESC	SEdb	H1-hESC	cell line
+H1 hESC	Undifferentiated hESC	ReMap	hESC	cell type
+H9 hESC	Cardiac mesoderm	SEdb	ES derived cardiac mesoderm_day5	cell type
+H9 hESC	Cardiac progenitor	SEdb	Cardiac progenitor cells	cell type
+H9 hESC	Cardiac progenitor	SEdb	ES derived cardiac progenitor cells_day7	cell type
+H9 hESC	hESC-derived cardiomyocyte	SEdb	ES derived primitive cardiomyocite_day15	cell type
+H9 hESC	hESC-derived cardiomyocyte	SEdb	ES derived ventricular cardiomyocyte_day80	cell type
+H9 hESC	hESC-derived cardiomyocyte	ReMap	cardiomyocyte	cell type
+H9 hESC	Mesoderm	SEdb	ES derived mesoderm_day2	cell type
+H9 hESC	Undifferentiated hESC	SEdb	H9	cell line
+H9 hESC	Undifferentiated hESC	SEdb	H9_ Undifferentiated	cell line
+H9 hESC	Undifferentiated hESC	SEdb	H9_ESC	cell line
+H9 hESC	Undifferentiated hESC	SEdb	hESC_h9	cell line
+H9 hESC	Undifferentiated hESC	ReMap	hESC	cell type
+HAP1	HAP1	SEdb	HAP1	cell line
+HAP1	HAP1	ReMap	HAP1	name
+HCT116	HCT116	SEdb	HCT116	cell line
+HCT116	HCT116	SEdb	HCT116 cells	cell line
+HCT116	HCT116	ReMap	HCT-116	name
+Heart left atrium	Heart left atrium	ReMap	heart	name
+Heart left ventricle	Heart left ventricle	ReMap	heart	name
+HEK293	HEK293	SEdb	HEK293	cell line
+HEK293	HEK293	ReMap	HEK293	name
+HeLa	HeLa	SEdb	HeLa	cell line
+HeLa	HeLa	ReMap	HeLa	name
+HeLa-S3	HeLa-S3	SEdb	HeLa-S3	cell line
+HeLa-S3	HeLa-S3	ReMap	HeLa-S3	name
+HepG2	HepG2	SEdb	HepG2	cell line
+HepG2	HepG2	ReMap	Hep-G2	name
+HFF-hTERT	HFF-hTERT	ReMap	HFF	name
+HFFc6	HFFc6	ReMap	HFF	name
+HMEC	HMEC	SEdb	HMEC	cell type
+HMEC	HMEC	SEdb	mammary-epithelial-cell	cell type
+HUVEC	HUVEC	SEdb	HUVEC	cell type
+IMR-90	IMR-90	SEdb	IMR-90	cell line
+IMR-90	IMR-90	SEdb	IMR90_	cell line
+IMR-90	IMR-90	ReMap	IMR-90	name
+IMR-90	Induced myoblast	SEdb	skeletal-muscle-myoblast	cell type
+IMR-90	Induced myoblast	ReMap	myoblast	cell type
+IMR-90	Induced myotube	SEdb	myotube originated from skeletal muscle myoblast	cell type
+IMR-90	Induced myotube	ReMap	myotube	cell type
+K562	K562	SEdb	K562	cell line
+K562	K562	ReMap	K-562	name
+KBM-7	KBM-7	SEdb	KBM-7	cell line
+KBM-7	KBM-7	SEdb	KBM7	cell line
+Keratinocyte	Keratinocyte	SEdb	keratinocyte	cell type
+Keratinocyte	Keratinocyte	ReMap	keratinocyte	name
+Keratinocyte	Keratinocyte	ReMap	NHEK	name
+Monocyte-derived macrophage	Monocyte-derived macrophage	ReMap	macrophage	name
+Monocyte-derived macrophage	Monocyte-derived macrophage	ReMap	MDM	name
+Neutrophil	Neutrophil	SEdb	neutrophil	cell type
+Neutrophil	Neutrophil	ReMap	neutrophil	name
+RWPE-1	RWPE-1	SEdb	RWPE1	cell line
+RWPE-1	RWPE-1	ReMap	RWPE-1	name
+SNU-16	SNU-16	SEdb	SNU16	cell line
+T cell	T cell	SEdb	T cell	cell type
+T cell	T cell	SEdb	T-cell	cell type
+T cell	T cell	ReMap	T-cell	name
+T47D	T47D	SEdb	T47D	cell line
+T47D	T47D	ReMap	T-47D	name
+TeloHAEC	TeloHAEC	SEdb	Endothelial cells	cell type
+TeloHAEC	TeloHAEC	ReMap	endothelial	name
+TeloHAEC	TeloHAEC	ReMap	HAEC	name
+WI-38	WI-38	ReMap	WI-38	name
+WTC-11 iPSC	WTC-11 iPSC	SEdb	iPSC	cell type

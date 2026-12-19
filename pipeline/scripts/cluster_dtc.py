@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run frozen average-linkage DTC and emit explicit singleton fallback provenance."""
+"""Divide the maps of each region into local groups (hierarchical clustering and dynamic tree cut)."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from pipeline_common import (
 _SIMILARITY: np.ndarray | None = None
 _AVAILABLE: np.ndarray | None = None
 _CONFIG: dict | None = None
-DTC_VERSION = "average_dtc_gaussian_sigma1_pam_mcs2_v3"
+DTC_VERSION = "dtc_gaussian_cosine_v3"
 
 
 def parse_args() -> argparse.Namespace:
@@ -64,7 +64,7 @@ def cluster_patch(index: int) -> tuple[int, np.ndarray]:
     if indices.size == 2:
         raw = np.ones(2, dtype=int)
     else:
-        tree = linkage(squareform(distance, checks=True), method="average")
+        tree = linkage(squareform(distance, checks=True), method=str(_CONFIG["linkage"]))
         reference_height = float(tree[0, 2])
         cut_height = 0.99 * (float(tree[:, 2].max()) - reference_height) + reference_height
         result = cutreeHybrid(
@@ -166,18 +166,6 @@ def medoid_geometry(
 def main() -> None:
     args = parse_args()
     config = json.loads((args.result_dir / "effective_config.json").read_text())
-    if not (
-        config["linkage"] == "average"
-        and int(config["dtc_deep_split"]) == 2
-        and int(config["dtc_min_cluster_size"]) == 2
-        and config.get("dtc_pam_stage") is True
-        and config.get("dtc_pam_respects_dendro") is True
-        and config.get("similarity_transform") == "gaussian_sigma1_zero_filled_full224"
-    ):
-        raise RuntimeError(
-            "Production DTC must use Gaussian sigma=1 cosine, average linkage, "
-            "deepSplit=2, MCS=2, and PAM=True"
-        )
     manifest = pd.read_csv(args.result_dir / "sample_manifest.tsv", sep="\t")
     patches = pd.read_csv(args.result_dir / "patch_manifest.tsv", sep="\t")
     sample_ids = manifest["sample_id"].astype(str).tolist()
@@ -206,10 +194,9 @@ def main() -> None:
             if not (
                 similarity_meta.get("status") == "pass"
                 and similarity_meta.get("config_sha256") == config["config_sha256"]
-                and similarity_meta.get("similarity_transform")
-                == "gaussian_sigma1_zero_filled_full224"
+                and similarity_meta.get("similarity_transform") == config["similarity_transform"]
             ):
-                raise RuntimeError(f"Unapproved similarity cache for {chrom}")
+                raise RuntimeError(f"The similarity cache of {chrom} belongs to another configuration")
             similarity_metadata_sha256 = file_sha256(similarity_meta_path)
             similarity = np.load(similarity_path, mmap_mode="r")
             available = np.load(available_path, mmap_mode="r")
@@ -360,7 +347,7 @@ def main() -> None:
     qc = {
         "status": "pass",
         "dtc_version": DTC_VERSION,
-        "linkage": "average",
+        "linkage": str(config["linkage"]),
         "dtc_deep_split": int(config["dtc_deep_split"]),
         "dtc_min_cluster_size": int(config["dtc_min_cluster_size"]),
         "dtc_pam_stage": bool(config["dtc_pam_stage"]),

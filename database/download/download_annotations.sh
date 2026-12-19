@@ -4,17 +4,17 @@
 # Usage:  bash database/download/download_annotations.sh
 # Files go to $LOOPWISE_WORK/raw_annotations and $LOOPWISE_WORK/references
 # (default: <repository>/work). Re-running is safe: finished files are skipped
-# (".done" marker) and partial files are resumed (wget -c). Every finished file is
+# (".done" marker), partial files are resumed (wget -c) and a file is downloaded again
+# when its URL in config.json has changed (".url" marker). Every finished file is
 # recorded with its size and SHA-256 in raw_annotations/MANIFEST.tsv.
 # Standard http_proxy/https_proxy variables are honoured by wget.
 #
-# The GWAS Catalog is downloaded from its "latest" release. The published LoopWise
-# release used the snapshot of 14 November 2026; the URLs of the other resources are
-# version-pinned.
+# The URLs, versions and file names are read from database/config.json.
 
 set -uo pipefail
 
 REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+PY=${LOOPWISE_DB_PYTHON:-python}
 WORK=${LOOPWISE_WORK:-$REPO/work}
 RAW=${LOOPWISE_RAW_ANNOTATIONS:-$WORK/raw_annotations}
 REFERENCES=${LOOPWISE_REFERENCES:-$WORK/references}
@@ -24,11 +24,15 @@ mkdir -p "$RAW" "$REFERENCES" "$WORK/logs"
 
 log(){ echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
 
-# fetch <url> <dest>
+# fetch <url> <dest>; sets downloaded=true when the file was not there yet
 fetch(){
   local url=$1 dest=$2
+  downloaded=false
   mkdir -p "$(dirname "$dest")"
+  if [[ -f "$dest.url" && "$(<"$dest.url")" != "$url" ]]; then rm -f "$dest" "$dest.done"; fi
   if [[ -f "$dest.done" ]]; then log "skip (done) $dest"; return 0; fi
+  downloaded=true
+  printf '%s\n' "$url" > "$dest.url"
   local attempt
   for attempt in $(seq 1 10); do
     log "get [$attempt] $url"
@@ -46,48 +50,22 @@ fetch(){
 [[ -f $MANIFEST ]] || printf 'downloaded_at\tpath\tbytes\tsha256\turl\n' > "$MANIFEST"
 log "===== start ====="
 
-# ---------- 0. Gene and cCRE references ----------
-fetch https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_49/gencode.v49.basic.annotation.gtf.gz \
-      "$REFERENCES/gencode.v49.basic.annotation.gtf.gz"
-# The ENCODE Registry V4 cCREs are downloaded and checked by annotation/prepare_references.py.
+list(){ "$PY" "$REPO/database/download/list_sources.py" "$1"; }
 
-# ---------- 1. Genome reference ----------
-fetch https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes   "$RAW/genome/hg38.chrom.sizes"
-fetch https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.fa.gz         "$RAW/genome/hg38.fa.gz"
+# ---------- 1. Files with a fixed URL ----------
+list main > "$WORK/logs/sources_main.tsv" || exit 1
+while IFS=$'\t' read -r url dest; do fetch "$url" "$dest" < /dev/null; done < "$WORK/logs/sources_main.tsv"
 
-# ---------- 2. CTCF motif (JASPAR 2024) ----------
-fetch https://jaspar.elixir.no/api/v1/matrix/MA0139.2.meme "$RAW/jaspar/MA0139.2_CTCF.meme"
+# ---------- 2. eQTL Catalogue: one file of fine-mapped credible sets per tissue ----------
+list eqtl > "$WORK/logs/sources_eqtl.tsv" || exit 1
+while IFS=$'\t' read -r url dest; do fetch "$url" "$dest" < /dev/null; done < "$WORK/logs/sources_eqtl.tsv"
 
-# ---------- 3. GWAS Catalog ----------
-G=https://ftp.ebi.ac.uk/pub/databases/gwas/releases/latest
-fetch $G/gwas-catalog-associations_ontology-annotated-full.zip "$RAW/gwas/gwas-catalog-associations_ontology-annotated-full.zip"
-
-# ---------- 4. eQTL Catalogue r7: GTEx v8 SuSiE fine-mapped credible sets (49 tissues) ----------
-META=$RAW/eqtl/dataset_metadata_r7.tsv
-fetch https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/master/data_tables/dataset_metadata_r7.tsv "$META"
-if [[ -f $META ]]; then
-  awk -F'\t' '$3=="GTEx" && $9=="ge"{print $1"\t"$2"\t"$4}' "$META" | while IFS=$'\t' read -r study ds group; do
-    fetch "https://ftp.ebi.ac.uk/pub/databases/spot/eQTL/susie/$study/$ds/$ds.credible_sets.tsv.gz" \
-          "$RAW/eqtl/gtex_credible_sets/${ds}_${group}.credible_sets.tsv.gz"
-  done
-fi
-
-# ---------- 5. Super-enhancers: SEdb 3.0 human hg38 (per sample, throttled) ----------
-SINFO=$RAW/sedb/Human_sample_information_sedb3.txt
-fetch http://www.licpathway.net/sedb/download_v3/Human_sample_information_sedb3.txt "$SINFO"
-if [[ -f $SINFO ]]; then
-  awk -F'\t' 'NR>1 && $2=="Human"{print $1}' "$SINFO" | while read -r sid; do
-    fetch "http://www.licpathway.net/sedb/download_v3/SE_hg38_bed/${sid}_SE_hg38.bed" \
-          "$RAW/sedb/SE_hg38_bed/${sid}_SE_hg38.bed" >/dev/null || true
-    sleep 0.3
-  done
-  log "SEdb: $(ls "$RAW/sedb/SE_hg38_bed"/*.done 2>/dev/null | wc -l) human samples finished"
-fi
-
-# ---------- 6. TF binding (ReMap 2022) and common SNPs (dbSNP 155) ----------
-R=https://remap.univ-amu.fr/storage/remap2022/hg38/MACS2
-fetch $R/remap2022_nr_macs2_hg38_v1_0.bed.gz  "$RAW/remap/remap2022_nr_macs2_hg38_v1_0.bed.gz"
-fetch https://hgdownload.soe.ucsc.edu/gbdb/hg38/snp/dbSnp155Common.bb "$RAW/dbsnp/dbSnp155Common.bb"
+# ---------- 3. SEdb: one file per sample, throttled ----------
+list sedb > "$WORK/logs/sources_sedb.tsv" || exit 1
+while IFS=$'\t' read -r url dest; do
+  fetch "$url" "$dest" < /dev/null > /dev/null || true
+  if $downloaded; then sleep 0.3; fi
+done < "$WORK/logs/sources_sedb.tsv"
 
 log "===== finished. failures: $(grep -c 'GIVE UP' "$LOG") ====="
 touch "$RAW/ALL_DOWNLOADS_FINISHED"

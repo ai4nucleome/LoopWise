@@ -2,8 +2,8 @@
 """Import patch geometry and local-group assignments into schema `core`
 (used by the loop record and the browser's pixel-to-local-group navigation).
 
-Sources (read-only): patch_manifest.tsv (35,567 patches), cluster_assignments.tsv.gz (35,567 × 155 rows,
-including production cosine_to_medoid / margin / silhouette). Nothing is recomputed.
+Sources (read-only): patch_manifest.tsv (one row per patch), cluster_assignments.tsv.gz (one row per patch and map,
+including cosine_to_medoid, margin and silhouette). Nothing is recomputed.
 """
 import io, json, time
 import numpy as np
@@ -57,14 +57,15 @@ def main():
         raise RuntimeError("Refusing to replace existing groups; use the cloned-database migration")
     cur.execute(SQL)
     pm = pd.read_csv(f"{RUN}/patch_manifest.tsv", sep="\t")
-    assert len(pm) == 35_567 and pm.patch_id.is_unique
+    n_patches = json.loads((paths.RUN / "patch_geometry_qc.json").read_text())["n_patches"]
+    assert len(pm) == n_patches and pm.patch_id.is_unique
     cols = ["patch_index", "chrom_patch_index", "patch_id", "chrom", "offset_bins", "context_row_start_bin",
             "context_row_end_bin", "context_col_start_bin", "context_col_end_bin", "core_row_start_bin",
             "core_row_end_bin", "core_col_start_bin", "core_col_end_bin", "n_owned_upper_band_pixels"]
     copy(cur, "patch", pm[cols])
     sidx = dict(cur.execute("select sample_id, sample_idx from core.sample").fetchall())
     ca = pd.read_csv(f"{RUN}/cluster_assignments.tsv.gz", sep="\t")
-    assert len(ca) == 35_567 * 155, len(ca)
+    assert len(ca) == n_patches * len(sidx), len(ca)
     ca["sample_idx"] = ca.sample_id.map(sidx)
     assert ca.sample_idx.notna().all()
     ca["sample_idx"] = ca.sample_idx.astype(np.int16)

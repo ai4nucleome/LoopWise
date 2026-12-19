@@ -6,7 +6,7 @@ is changed; group_loop_id stays the internal key and provenance ID.
 
 Order (deterministic, genomic):
   * Local groups that own >= 1 primary loop are numbered G00001.. in order of
-    (chromosome number, min start1, min start2 of their loops, cluster_id).
+    (chromosome, min start1, min start2 of their loops, cluster_id). Chromosomes are in the order of the run.
   * Loops inside a group are numbered L01.. in order of (start1, start2, group_loop_id).
   * loop_name = f"{group_name}_L{k:02d}".
 
@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # database/
 import paths  # noqa: E402
+import settings  # noqa: E402
 
 OUT = str(paths.DERIVED / "loop_names.tsv.gz")
 
@@ -34,7 +35,8 @@ def main():
                          columns=["loop_idx", "group_loop_id", "cluster_id", "chrom", "start1", "start2"])
         expected = conn.execute("select count(*) from core.loop").fetchone()[0]
         assert len(L) == expected and L.group_loop_id.is_unique
-        L["cn"] = L.chrom.str.replace("chr", "").astype(int)
+        L["cn"] = L.chrom.map({c: i for i, c in enumerate(settings.chromosomes())})
+        assert L.cn.notna().all()
         g = L.groupby("cluster_id").agg(cn=("cn", "first"), s1=("start1", "min"), s2=("start2", "min")).reset_index()
         assert (L.groupby("cluster_id").cn.nunique() == 1).all()
         g = g.sort_values(["cn", "s1", "s2", "cluster_id"]).reset_index(drop=True)
@@ -43,7 +45,6 @@ def main():
         L = L.merge(g[["cluster_id", "group_name"]], on="cluster_id", validate="many_to_one")
         L = L.sort_values(["group_name", "start1", "start2", "group_loop_id"])
         L["k"] = L.groupby("group_name").cumcount() + 1
-        assert L.k.max() < 100
         L["loop_name"] = L.group_name + "_L" + L.k.map(lambda k: f"{k:02d}")
         assert L.loop_name.is_unique
         out = L[["loop_idx", "group_loop_id", "loop_name", "group_name", "cluster_id"]].sort_values("loop_idx")

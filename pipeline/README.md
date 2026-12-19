@@ -1,7 +1,8 @@
 # Joint loop calling
 
-`run_pipeline.sh` turns the 155 Hi-C maps into loops with their supporting maps. Every stage can be resumed. The
-published settings are in [`configs/production.json`](configs/production.json).
+`run_pipeline.sh` turns a set of Hi-C maps into loops with their supporting maps. The maps are listed in
+[`metadata/hic_maps.tsv`](../metadata/README.md), which contains the 137 maps of the published catalogue. The published
+settings are in [`configs/production.json`](configs/production.json). Every stage can be resumed.
 
 ## Method
 
@@ -16,7 +17,7 @@ published settings are in [`configs/production.json`](configs/production.json).
    representative lies in the central 112 × 112 bins of the region, so each bin pair is evaluated in one region.
 4. **Supporting maps.** A map supports a loop when it contributed at least one significant pixel to the cluster. It is
    Independent when the representative of one of its own single-map calls is a pixel of the cluster, and Rescued
-   otherwise.
+   otherwise. Single-map calls are made with the same pooling step in all regions in which the map is used.
 
 Loops of different local groups are not merged. The same anchor pair can therefore appear in several loop records, which
 count as one unique loop.
@@ -28,7 +29,7 @@ The window layout and O/E calculation follow [Polaris](https://github.com/ai4nuc
 | Stage | Script | Step |
 | --- | --- | --- |
 | 0 | `preflight.py` | check the Hi-C maps and freeze the sample table |
-| 1 | `build_patch_manifest.py` | 35,567 genomic regions and their central cores |
+| 1 | `build_patch_manifest.py` | genomic regions and their central cores |
 | 2 | `extract_oe_cache.py` | O/E matrices and eligible maps per region |
 | 3 | `build_similarity_cache.py` | similarity of the maps in each region |
 | 4 | `cluster_dtc.py` | local groups |
@@ -50,7 +51,7 @@ bash pipeline/run_pipeline.sh --full --hic-data-dir /path/to/hic_data
 
 | Option | Meaning |
 | --- | --- |
-| `--full` | chr1 to chr22 and all maps |
+| `--full` | all chromosomes in the configuration and all maps in the map table |
 | `--hic-data-dir DIR` | directory with the `.mcool` files at the `relative_path` in the map table (or `LOOPWISE_HIC_DATA`) |
 | `--metadata FILE` | override the map table for loop calling only. The default is `hic_maps.tsv` in `LOOPWISE_METADATA_DIR` or `metadata/` |
 | `--work-dir DIR` | parent of the run directories (default `pipeline/runs`, or `LOOPWISE_WORK_DIR`) |

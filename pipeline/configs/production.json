@@ -1,5 +1,5 @@
 {
-  "pipeline_version": "polaris3mb_v3.3_gaussian_dtc_group_specific_unionloops_155map",
+  "pipeline_version": "polaris3mb_v3.3_gaussian_dtc_group_specific_unionloops",
   "assembly": "hg38",
   "resolution": 5000,
   "chromosomes": [
@@ -26,7 +26,9 @@
     "chr21",
     "chr22"
   ],
-  "expected_sample_count": 155,
+  "input_assembly": "GRCh38",
+  "input_assay": "bulk genome-wide Hi-C",
+  "input_protocol": "in situ Hi-C",
   "minimum_total_contacts": 300000000,
   "window_bins": 224,
   "core_bins": 112,
@@ -49,7 +51,7 @@
   "oe_compression": "lzf",
   "oe_chunk_patches": 1,
   "similarity_batch_size": 4,
-  "similarity_transform": "gaussian_sigma1_zero_filled_full224",
+  "similarity_transform": "gaussian_zero_filled",
   "similarity_gaussian_sigma": 1.0,
   "similarity_gaussian_mode": "constant",
   "similarity_gaussian_cval": 0.0,
@@ -61,7 +63,7 @@
   "dtc_pam_respects_dendro": true,
   "max_loci_separation": 3000000,
   "dots_clustering_radius": 20000,
-  "local_unionloops_mode": "dtc_group_pool_then_single_birch_then_112_core_emit",
+  "local_unionloops_mode": "dtc_group_pool_then_single_birch_then_core_emit",
   "catalog_consolidation_mode": "none_preserve_patch_dtc_group_calls",
   "representative_score_mode": "oe_times_chromosome_expected_supporting_sample_sum",
   "lambda_bin_fdr": 0.1,

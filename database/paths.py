@@ -2,7 +2,8 @@
 
 Every location can be overridden with an environment variable. By default, downloaded
 references and intermediate files are written under ``<repository>/work`` and the
-pipeline run is read from ``<repository>/pipeline/runs/production``.
+pipeline run is read from ``<repository>/pipeline/runs/production``. The other settings are
+read by ``settings.py``.
 """
 import os
 import sys
@@ -29,12 +30,12 @@ CATALOG = ANNOT / "catalog"
 EXPECTED = Path(os.environ.get("LOOPWISE_EXPECTED", PROCESSED / "expected_5kb.h5"))
 
 DSN = os.environ.get("LOOPWISE_DSN", "dbname=loopwise")
-RELEASE = os.environ.get("LOOPWISE_RELEASE", "2026-09-19-155maps_r3")
+CONFIG = Path(os.environ.get("LOOPWISE_DB_CONFIG", Path(__file__).resolve().parent / "config.json"))
 
 # Use the reference tables or a separate directory with the same filenames.
 HIC_MAPS = METADATA / "hic_maps.tsv"
-SAMPLES_CURATED = METADATA / "sample_metadata_curated.tsv"
-BACKGROUNDS = METADATA / "cell_type_backgrounds.tsv"
+SAMPLES = METADATA / "samples.tsv"
+EXTERNAL_MATCHES = METADATA / "external_matches.tsv"
 SCHEMA_SQL = Path(__file__).resolve().parent / "db" / "schema_core.sql"
 
 

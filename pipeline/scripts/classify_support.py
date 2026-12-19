@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Label every map that supports a loop as Independent or Rescued.
 
-Each available map is first called alone in every region with the rules used for joint calling: one 20-kb BIRCH
-pass on its own significant pixels, selection of the representative pixel, singleton filtering, and emission from
-the central 112 x 112-bin core. The components before and after filtering are both kept.
+Each map is first called alone in every region where it is available, whether or not the region has a pooled call.
+The rules are those of joint calling: one BIRCH pass on its own significant pixels, selection of the representative
+pixel, singleton filtering, and emission from the central core of the region. The components before and after
+filtering are both kept.
 
 A map supports a loop when it contributed at least one significant pixel to the pooled cluster of that loop.
 
@@ -33,8 +34,7 @@ import pandas as pd
 from cooltools.api.dotfinder import clust_2D_pixels
 
 
-ANALYSIS_VERSION = "official_component_rescue_v3_prefilter_centroids"
-PATCH_STRIDE_BP = 2_000_000
+ANALYSIS_VERSION = "official_component_rescue_v4_all_available_windows"
 BEDPE = ["chrom1", "start1", "end1", "chrom2", "start2", "end2"]
 Q_COLUMNS = [
     "la_exp.lowleft.qval",
@@ -117,7 +117,7 @@ def expand_sample_pixels_to_contexts(
     halo: int,
     maximum: int,
 ) -> pd.DataFrame:
-    """Use the exact production 224-context/112-core geometry and availability gate."""
+    """Map each pixel to all overlapping windows of the regions in which the map is available."""
     if frame.empty:
         return frame.copy()
     working = canonical_bedpe(frame)
@@ -290,21 +290,28 @@ def component_table(frame: pd.DataFrame, radius: int, resolution: int, threshold
     return components
 
 
+def region_stride(config: dict[str, Any]) -> int:
+    """Whole megabases that separate the regions clustered in one BIRCH call (component_table_batch)."""
+    span = int(config["window_bins"]) * int(config["resolution"]) + 2 * int(config["dots_clustering_radius"])
+    return -(-span // 1_000_000) * 1_000_000
+
+
 def component_table_batch(
     frame: pd.DataFrame,
     radius: int,
     resolution: int,
     threshold: float,
+    stride: int,
 ) -> pd.DataFrame:
     """Cluster many patches with fewer BIRCH calls, exactly preserving results.
 
     Small patches are packed into chunks containing at most 50 input pixels,
     equal to sklearn BIRCH's default branching factor.  Such a chunk cannot
-    split its root node.  Each patch receives a 1-Gb coordinate translation,
-    so cross-patch merging is impossible and within-patch distances/order are
-    unchanged.  Patches with >50 pixels are run alone with the official
-    function.  This retains the exact per-patch BIRCH partition while reducing
-    estimator initialization overhead.
+    split its root node.  Each patch is moved by a multiple of ``stride``, which
+    is larger than a window, so cross-patch merging is impossible and
+    within-patch distances/order are unchanged.  Patches with >50 pixels are
+    run alone with the official function.  This retains the exact per-patch
+    BIRCH partition while reducing estimator initialization overhead.
     """
     if frame.empty:
         return pd.DataFrame()
@@ -347,12 +354,12 @@ def component_table_batch(
             encoded_start1.loc[group_indices] = (
                 group["start1"].to_numpy(np.int64)
                 - int(group["start1"].min())
-                + code * PATCH_STRIDE_BP
+                + code * stride
             )
             encoded_start2.loc[group_indices] = (
                 group["start2"].to_numpy(np.int64)
                 - int(group["start2"].min())
-                + code * PATCH_STRIDE_BP
+                + code * stride
             )
         current_frame["_encoded_start1"] = encoded_start1.astype(np.int64)
         current_frame["_encoded_start2"] = encoded_start2.astype(np.int64)
@@ -481,7 +488,6 @@ def process_chromosome(
     chrom: str,
     patches: pd.DataFrame,
     assignments: pd.DataFrame,
-    required_pairs: pd.DataFrame,
     sample_ids: list[str],
     dots_dir: Path,
     config: dict[str, Any],
@@ -492,19 +498,13 @@ def process_chromosome(
     maximum = int(config["max_distance_bins"])
     radius = int(config["dots_clustering_radius"])
     threshold = float(config["orphan_fdr_threshold"])
+    stride = region_stride(config)
     patch_by_id = patches.set_index("patch_id", drop=False)
     output_rows: list[dict[str, Any]] = []
     n_context_rows = 0
     n_components = 0
     decision_counts: dict[str, int] = {}
-    required_by_sample = {
-        str(sample_id): set(frame["patch_id"].astype(str))
-        for sample_id, frame in required_pairs.groupby("sample_id", sort=False)
-    }
     for completed, sample_id in enumerate(sample_ids, 1):
-        required_patch_ids = required_by_sample.get(sample_id, set())
-        if not required_patch_ids:
-            continue
         pixel_path = dots_dir / "pixels" / sample_id / f"{chrom}.enriched_pixels.tsv.gz"
         frame = pd.read_csv(pixel_path, sep="\t")
         sample_assignments = assignments.loc[
@@ -524,9 +524,6 @@ def process_chromosome(
         n_context_rows += len(expanded)
         if expanded.empty:
             continue
-        expanded = expanded.loc[expanded["patch_id"].astype(str).isin(required_patch_ids)].copy()
-        if expanded.empty:
-            continue
         cluster_counts = expanded.groupby("patch_id", observed=True)["cluster_id"].nunique()
         if cluster_counts.gt(1).any():
             bad_patch = str(cluster_counts.index[cluster_counts.gt(1)][0])
@@ -534,7 +531,7 @@ def process_chromosome(
         cluster_by_patch = (
             expanded.groupby("patch_id", observed=True)["cluster_id"].first().astype(str).to_dict()
         )
-        components = component_table_batch(expanded, radius, resolution, threshold)
+        components = component_table_batch(expanded, radius, resolution, threshold, stride)
         n_components += len(components)
         for patch_id, patch_components in components.groupby(
             "patch_id", sort=False, observed=True
@@ -672,7 +669,7 @@ def match_single_map_components(
 
     # Official comparison: assign each conventional representative to the
     # pooled enriched-pixel component by exact coordinate membership. The
-    # 20-kb value defines the BIRCH components; it is not a second distance
+    # clustering radius defines the BIRCH components; it is not a second distance
     # threshold between two already-selected representative coordinates.
     pooled_coordinates = evidence[
         [
@@ -838,10 +835,6 @@ def main() -> None:
     patches = pd.read_csv(run_dir / "patch_manifest.tsv", sep="\t")
     assignments = pd.read_csv(run_dir / "cluster_assignments.tsv.gz", sep="\t")
     loops = pd.read_csv(run_dir / "loops" / "group_loops_unionloops_pass.bedpe", sep="\t")
-    required_pairs = loops[["chrom1", "patch_id", "supporting_samples"]].copy()
-    required_pairs["sample_id"] = required_pairs["supporting_samples"].astype(str).str.split("&")
-    required_pairs = required_pairs.explode("sample_id", ignore_index=True)
-    required_pairs = required_pairs[["chrom1", "patch_id", "sample_id"]].drop_duplicates()
     chromosomes = list(config["chromosomes"])
     independent_parts: list[pd.DataFrame] = []
     chromosome_qc: list[dict[str, Any]] = []
@@ -851,7 +844,6 @@ def main() -> None:
             chromosome,
             patches.loc[patches["chrom"].eq(chromosome)].copy(),
             assignments.loc[assignments["chrom"].eq(chromosome)].copy(),
-            required_pairs.loc[required_pairs["chrom1"].eq(chromosome)].copy(),
             sample_ids,
             dots_dir,
             config,
@@ -918,6 +910,8 @@ def main() -> None:
         "non_supporting_dtc_members_included": False,
         "coordinate_radius_used_for_classification": False,
         "pooled_component_radius_bp": int(config["dots_clustering_radius"]),
+        "single_map_windows": "all available windows of every map",
+        "n_single_map_windows": int(as_bool(assignments["available"]).sum()),
         "n_independent_prefilter_components": int(len(independent_components)),
         "n_independent_calls": int(len(independent)),
         "n_strict_associations": int(len(support)),

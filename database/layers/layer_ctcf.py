@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Annotation layer: CTCF motif orientation at loop anchors (JASPAR 2024 MA0139.2, FIMO p < 1e-4, both strands).
+"""Annotation layer: CTCF motif orientation at loop anchors (JASPAR motif scanned with FIMO on both strands).
 
 Per anchor: number of motif hits and the strand of the strongest hit (lowest p).
 Per loop:  convergent (anchor1 +, anchor2 −), tandem + (+,+), tandem − (−,−), divergent (−,+), one anchor, none.
-Background: 20,000 random autosomal 5-kb bins scanned the same way.
+Background: 20,000 random autosomal bins scanned the same way.
 Tables: annot.anchor_ctcf(anchor_id, n_motifs, best_strand, best_p, best_score, best_start), annot.loop_ctcf(group_loop_id, ctcf_class)
 """
 import gzip
@@ -15,14 +15,17 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-from common import AUTOSOMES, BIN, RAW, anchors, connect, copy, report
+from common import BIN, CHROMS, anchors, connect, copy, report
 import paths  # noqa: E402  (database/ is on sys.path via common)
+import settings  # noqa: E402
 
 WORK = str(paths.CTCF_WORK)
-FA = str(paths.PROCESSED / "hg38.fa")
+GENOME = settings.source_path("genome")
+FA = str(paths.PROCESSED / GENOME.name.removesuffix(".gz"))
 BEDTOOLS = paths.executable("bedtools", "LOOPWISE_BEDTOOLS")
 FIMO = paths.executable("fimo", "LOOPWISE_FIMO")   # MEME suite
-MEME = f"{RAW}/jaspar/MA0139.2_CTCF.meme"
+MEME = str(settings.source_path("ctcf_motif"))
+P_THRESHOLD = str(settings.CONFIG["ctcf_motif_p"])
 CHUNKS = 16
 SQL = """
 CREATE SCHEMA IF NOT EXISTS annot;
@@ -41,7 +44,7 @@ def scan(bed: pd.DataFrame, tag: str) -> pd.DataFrame:
         parts[i].to_csv(b, sep="\t", header=False, index=False)
         subprocess.run([BEDTOOLS, "getfasta", "-fi", FA, "-bed", b, "-nameOnly", "-fo", fa], check=True)
         with open(out, "w") as fh:
-            subprocess.run([FIMO, "--thresh", "1e-4", "--text", "--skip-matched-sequence", "--verbosity", "1", MEME, fa], stdout=fh, check=True)
+            subprocess.run([FIMO, "--thresh", P_THRESHOLD, "--text", "--skip-matched-sequence", "--verbosity", "1", MEME, fa], stdout=fh, check=True)
         return out
 
     with ThreadPoolExecutor(CHUNKS) as ex:
@@ -60,14 +63,14 @@ def per_anchor(hits: pd.DataFrame) -> pd.DataFrame:
 def main():
     os.makedirs(WORK, exist_ok=True)
     if not os.path.exists(FA):
-        with gzip.open(f"{RAW}/genome/hg38.fa.gz", "rb") as f, open(FA + ".tmp", "wb") as g:
+        with gzip.open(GENOME, "rb") as f, open(FA + ".tmp", "wb") as g:
             shutil.copyfileobj(f, g, 1 << 24)
         os.replace(FA + ".tmp", FA)
         subprocess.run([BEDTOOLS, "getfasta", "-fi", FA, "-bed", "/dev/null"], capture_output=True)   # builds .fai
     conn = connect()
     conn.execute(SQL)
     an = anchors(conn)
-    # plain sequence names (A0, A1, …) so FIMO reports 1-based positions relative to each 5-kb anchor sequence
+    # plain sequence names (A0, A1, …) so FIMO reports 1-based positions relative to each anchor sequence
     bed = pd.DataFrame({"chrom": an.chrom, "start": an.start, "end": an.start + BIN, "name": [f"A{i}" for i in range(len(an))]})
     key = dict(zip(bed.name, an.anchor_id))
     hits = scan(bed, "anchors")
@@ -79,10 +82,10 @@ def main():
                         "best_start": pa.pos0})
     copy(conn, "annot.anchor_ctcf", out)
     # random background bins
-    sizes = dict(l.split()[:2] for l in open(f"{RAW}/genome/hg38.chrom.sizes"))
+    sizes = dict(l.split()[:2] for l in open(settings.source_path("chrom_sizes")))
     rng = np.random.default_rng(7)
-    w = np.array([int(sizes[c]) for c in AUTOSOMES], float)
-    rc = rng.choice(AUTOSOMES, 20000, p=w / w.sum())
+    w = np.array([int(sizes[c]) for c in CHROMS], float)
+    rc = rng.choice(CHROMS, 20000, p=w / w.sum())
     rs = (rng.random(20000) * np.array([int(sizes[c]) - BIN for c in rc]) // BIN * BIN).astype(int)
     rbed = pd.DataFrame({"chrom": rc, "start": rs, "end": rs + BIN, "name": [f"r{i}" for i in range(20000)]})
     rbed = rbed[~rbed.duplicated(["chrom", "start"])]

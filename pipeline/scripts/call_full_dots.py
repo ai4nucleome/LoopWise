@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run 3-Mb significant-pixel calling once per real map."""
+"""Find the significant pixels of every map."""
 
 from __future__ import annotations
 

@@ -11,7 +11,7 @@ Steps (run in this order when no step is given):
   derive      supporting maps, local-group members, loop and gene annotation, expected row counts
   import      load schema core (needs an empty database) and the local-group tables
   layers      load the annotation layers (super-enhancers, ReMap, GWAS, eQTL, CTCF motifs, dbSNP)
-  finalize    names of the 42 cell and tissue types, readable loop names, ANALYZE
+  finalize    readable loop names, ANALYZE
   contacts    chromosome-wide 5-kb expected contacts of every map
   release     write the download release (tables, README, SHA256SUMS, manifest)
 
@@ -22,7 +22,8 @@ Required environment:
 Optional environment (defaults in database/paths.py):
   LOOPWISE_WORK           working directory for downloads and derived files (default: <repo>/work)
   LOOPWISE_SUPPORT_CLASSES  Independent/Rescued table (default: $LOOPWISE_RUN/support/support_classes.tsv.gz)
-  LOOPWISE_METADATA_DIR   directory with the sample and cell type tables (default: <repo>/metadata)
+  LOOPWISE_METADATA_DIR   directory with the map and sample tables (default: <repo>/metadata)
+  LOOPWISE_DB_CONFIG      release name and annotation sources (default: database/config.json)
   LOOPWISE_DB_PYTHON      Python interpreter (default: python)
   LOOPWISE_FIMO, LOOPWISE_BEDTOOLS   executables used by the CTCF motif layer
 EOF
@@ -86,9 +87,6 @@ step_layers() {
 }
 
 step_finalize() {
-  # Order matters: the labels refer to the 44 source labels that exist before the merge to 42.
-  "$py" "$db_dir/db/relabel_backgrounds.py"
-  "$py" "$db_dir/db/merge_backgrounds.py"
   "$py" "$db_dir/db/add_loop_names.py"
   vacuumdb --dbname="$LOOPWISE_DSN" --analyze-only
 }

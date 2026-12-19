@@ -93,16 +93,14 @@ def main() -> None:
     if metadata["sample_id"].duplicated().any():
         raise RuntimeError("The sample table contains duplicate sample IDs")
     metadata = metadata.sort_values(["source", "sample_id"]).reset_index(drop=True)
-    expected = int(config["expected_sample_count"])
-    if len(metadata) != expected:
-        raise RuntimeError(f"Expected exactly {expected} real maps, found {len(metadata)}")
+    if metadata.empty:
+        raise RuntimeError("The sample table contains no maps")
 
-    if not metadata["assembly"].astype(str).eq("GRCh38").all():
-        raise RuntimeError("Input cohort is not uniformly GRCh38")
-    if not metadata["assay"].astype(str).str.contains("bulk genome-wide Hi-C", case=False).all():
-        raise RuntimeError("Input cohort is not uniformly bulk genome-wide Hi-C")
-    if not metadata["protocol"].astype(str).str.contains("in situ Hi-C", case=False).all():
-        raise RuntimeError("Input cohort is not uniformly in situ Hi-C")
+    for column in ("assembly", "assay", "protocol"):
+        wanted = str(config[f"input_{column}"])
+        other = ~metadata[column].astype(str).str.contains(wanted, case=False, regex=False)
+        if other.any():
+            raise RuntimeError(f"{column} is not {wanted} for {metadata.loc[other, 'sample_id'].tolist()}")
 
     resolution = int(config["resolution"])
     records: list[dict] = []
@@ -119,7 +117,9 @@ def main() -> None:
             raise RuntimeError(f"{row.sample_id} lacks {missing_chroms}")
         contact_sum = int(current.info.get("sum", 0))
         if contact_sum < int(config["minimum_total_contacts"]):
-            raise RuntimeError(f"{row.sample_id} is below 300M: {contact_sum}")
+            raise RuntimeError(
+                f"{row.sample_id} has {contact_sum} contacts, below minimum_total_contacts"
+            )
         weights = current.bins()[:]["weight"].to_numpy(dtype=np.float64)
         valid = np.isfinite(weights) & (weights > 0)
         if not valid.any():

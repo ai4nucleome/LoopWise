@@ -1,20 +1,17 @@
 #!/usr/bin/env python
-"""Annotation layer: fine-mapped eQTLs (eQTL Catalogue r7, GTEx v8 SuSiE credible sets, 49 tissues).
+"""Annotation layer: fine-mapped eQTLs (eQTL Catalogue, SuSiE credible sets, one file per tissue).
 
 Variant IDs are chr_pos_ref_alt with 1-based GRCh38 positions → pos0 = pos - 1.
 Tables (schema annot):
   eqtl(variant_id, rsid, chrom, pos0, anchor_id, gene_id, tissue, cs_id, cs_size, pip, pvalue, beta)
       — credible-set variants located in a loop anchor (all eGenes)
   loop_eqtl(group_loop_id, gene_id, symbol, variant_id, rsid, tissue, pip, variant_anchor_side)
-      — loop-supported eQTL: variant in one anchor, its eGene's promoter (TSS ± 2 kb) on the opposite anchor of the same loop
+      — loop-supported eQTL: variant in one anchor, its eGene's promoter on the opposite anchor of the same loop
 """
-import glob
-import os
-import re
-
 import pandas as pd
 
-from common import AUTOSOMES, RAW, anchors, connect, copy, points_to_anchors, report
+from common import CHROMS, anchors, connect, copy, points_to_anchors, report
+import settings  # noqa: E402  (database/ is on sys.path via common)
 
 SQL = """
 CREATE SCHEMA IF NOT EXISTS annot;
@@ -30,17 +27,16 @@ def main():
     conn = connect()
     conn.execute(SQL)
     ids = set(anchors(conn).anchor_id)
-    files = sorted(f for f in glob.glob(f"{RAW}/eqtl/gtex_credible_sets/*.credible_sets.tsv.gz"))
+    files = [(row["sample_group"], path) for row, path, _ in settings.source_datasets("eqtl")]
     rep = {"files": len(files), "rows_total": 0, "rows_autosomal": 0}
     keep = []
-    for f in files:
-        tissue = re.sub(r"^QTD\d+_", "", os.path.basename(f).replace(".credible_sets.tsv.gz", ""))
+    for tissue, f in files:
         d = pd.read_csv(f, sep="\t", usecols=["molecular_trait_id", "cs_id", "variant", "rsid", "cs_size", "pip", "pvalue", "beta"])
         rep["rows_total"] += len(d)
         parts = d.variant.str.split("_", expand=True)
         d["chrom"] = parts[0]
         d["pos0"] = parts[1].astype(int) - 1
-        d = d[d.chrom.isin(AUTOSOMES)]
+        d = d[d.chrom.isin(CHROMS)]
         rep["rows_autosomal"] += len(d)
         d = points_to_anchors(d, ids)
         d["tissue"] = tissue
@@ -88,7 +84,6 @@ def main():
         bad += not ok
     rep["spot_check_rows"] = len(rows)
     rep["spot_check_failures"] = bad
-    rep["example_MYC"] = conn.execute("select count(*), count(distinct tissue) from annot.loop_eqtl where symbol='MYC'").fetchone()
     rep["pass"] = bad == 0 and rep["loop_eqtl_rows"] > 0
     report("eqtl", rep)
 

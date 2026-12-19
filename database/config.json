@@ -1,0 +1,84 @@
+{
+  "release": "2026-12-18-137maps",
+  "promoter_flank_bp": 2000,
+  "ctcf_motif_p": 1e-4,
+  "hic_sources": {
+    "4DN": {
+      "label": "4DN",
+      "url": "https://data.4dnucleome.org/files-processed/{accession}/"
+    },
+    "HIC": {
+      "label": "3DIV",
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={accession}"
+    }
+  },
+  "annotation_sources": {
+    "gencode": {
+      "name": "GENCODE",
+      "version": "v49",
+      "file": "references/gencode.v49.basic.annotation.gtf.gz",
+      "url": "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_49/gencode.v49.basic.annotation.gtf.gz"
+    },
+    "ccre": {
+      "name": "ENCODE Registry of cCREs",
+      "version": "Registry V4",
+      "file": "references/ENCODE_Registry_V4_GRCh38_cCREs.bed",
+      "url": "https://downloads.wenglab.org/Registry-V4/GRCh38-cCREs.bed",
+      "sha256": "a292aea64edea7efbef275140b78116efdef1bea5b729dc9e5513421dc868dda"
+    },
+    "chrom_sizes": {
+      "name": "UCSC chromosome sizes",
+      "version": "hg38",
+      "file": "raw_annotations/genome/hg38.chrom.sizes",
+      "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes"
+    },
+    "genome": {
+      "name": "UCSC genome sequence",
+      "version": "hg38",
+      "file": "raw_annotations/genome/hg38.fa.gz",
+      "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.fa.gz"
+    },
+    "ctcf_motif": {
+      "name": "JASPAR",
+      "version": "2024 MA0139.2",
+      "file": "raw_annotations/jaspar/MA0139.2_CTCF.meme",
+      "url": "https://jaspar.elixir.no/api/v1/matrix/MA0139.2.meme"
+    },
+    "gwas": {
+      "name": "GWAS Catalog",
+      "version": "2 November 2026",
+      "file": "raw_annotations/gwas/gwas-catalog-associations_ontology-annotated-full.zip",
+      "url": "https://ftp.ebi.ac.uk/pub/databases/gwas/releases/2026/11/02/gwas-catalog-associations_ontology-annotated-full.zip"
+    },
+    "eqtl": {
+      "name": "eQTL Catalogue",
+      "version": "release 7",
+      "file": "raw_annotations/eqtl/dataset_metadata_r7.tsv",
+      "url": "https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/master/data_tables/dataset_metadata_r7.tsv",
+      "select": {"study_label": "GTEx", "quant_method": "ge"},
+      "dataset_file": "raw_annotations/eqtl/gtex_credible_sets/{dataset_id}_{sample_group}.credible_sets.tsv.gz",
+      "dataset_url": "https://ftp.ebi.ac.uk/pub/databases/spot/eQTL/susie/{study_id}/{dataset_id}/{dataset_id}.credible_sets.tsv.gz"
+    },
+    "sedb": {
+      "name": "SEdb",
+      "version": "3.0",
+      "file": "raw_annotations/sedb/Human_sample_information_sedb3.txt",
+      "url": "http://www.licpathway.net/sedb/download_v3/Human_sample_information_sedb3.txt",
+      "select": {"Species": "Human"},
+      "dataset_file": "raw_annotations/sedb/SE_hg38_bed/{Sample ID}_SE_hg38.bed",
+      "dataset_url": "http://www.licpathway.net/sedb/download_v3/SE_hg38_bed/{Sample ID}_SE_hg38.bed"
+    },
+    "remap": {
+      "name": "ReMap",
+      "version": "2022",
+      "file": "raw_annotations/remap/remap2022_nr_macs2_hg38_v1_0.bed.gz",
+      "url": "https://remap.univ-amu.fr/storage/remap2022/hg38/MACS2/remap2022_nr_macs2_hg38_v1_0.bed.gz"
+    },
+    "dbsnp": {
+      "name": "dbSNP common variants",
+      "version": "build 155",
+      "file": "raw_annotations/dbsnp/dbSnp155Common.bb",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/snp/dbSnp155Common.bb"
+    }
+  }
+}

@@ -2,9 +2,9 @@
 """Write the maps, loops and genes of a finished pipeline run in the form read by the annotation scripts.
 
 Reads the run and the metadata tables only; nothing is computed again. Output (<annotations>/catalog):
-  samples.json            metadata of the 155 Hi-C maps
+  samples.json            metadata and loop counts of the Hi-C maps
   loops/<chrom>.json.gz   loops with their local group, supporting maps and Independent/Rescued maps
-  genes.json.gz           GENCODE v49 basic genes on chr1-chr22
+  genes.json.gz           GENCODE basic genes on the chromosomes of the run
   release.json            counts checked by the later steps
 """
 from __future__ import annotations
@@ -22,8 +22,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # database/
 import paths  # noqa: E402
+import settings  # noqa: E402
 
-CHROMS = [f'chr{i}' for i in range(1, 23)]
+CHROMS = settings.chromosomes()
 
 
 def dump(path, value, compressed=False):
@@ -42,7 +43,7 @@ def finite(value, digits=5):
 
 
 def read_genes():
-    target = paths.REFERENCES / 'gencode.v49.basic.annotation.gtf.gz'
+    target = settings.source_path('gencode')
     if not target.is_file():
         raise FileNotFoundError(f'{target} missing; run database/download/download_annotations.sh')
     genes = []
@@ -56,7 +57,7 @@ def read_genes():
             attrs = dict(re.findall(r'(\w+) "([^"]*)"', fields[8]))
             genes.append([attrs.get('gene_name', ''), attrs['gene_id'], fields[0],
                           int(fields[3]) - 1, int(fields[4]), fields[6], attrs.get('gene_type', '')])
-    assert len(genes) > 10000, 'GENCODE gene parsing failed'
+    assert genes, 'GENCODE gene parsing failed'
     return genes
 
 
@@ -64,13 +65,12 @@ def main():
     run, data = paths.RUN.resolve(), paths.CATALOG
     data.mkdir(parents=True, exist_ok=True)
     manifest = pd.read_csv(run / 'sample_manifest.tsv', sep='\t').fillna('')
-    active = pd.read_csv(paths.HIC_MAPS, sep='\t').fillna('')
-    curated = pd.read_csv(paths.SAMPLES_CURATED, sep='\t').fillna('')
-    assert set(manifest.sample_id) == set(active.sample_id) == set(curated.sample_id)
+    metadata = settings.samples().set_index('sample_id')
+    different = set(manifest.sample_id) ^ set(metadata.index)
+    if different:
+        raise ValueError(f'The metadata tables and the pipeline run contain different maps: {sorted(different)}')
     sample_ids = manifest.sample_id.tolist()
     si = {s: i for i, s in enumerate(sample_ids)}
-    raw_by_id = active.set_index('sample_id').to_dict('index')
-    cur_by_id = curated.set_index('sample_id').to_dict('index')
     qc = pd.read_csv(run / 'enriched_pixel_qc.tsv', sep='\t').set_index('sample_id').to_dict('index')
     avail = pd.read_csv(run / 'sample_local_usability.tsv', sep='\t').set_index('sample_id').to_dict('index')
     primary = run / 'loops/group_loops_unionloops_pass.bedpe'
@@ -92,7 +92,7 @@ def main():
             n_strict += 1
     assert n_strict == int(loops.n_supporting_samples.sum())
     members, supporters = [], []
-    counts = [collections.Counter(annotations=0, independent=0, rescued=0, inferred=0) for _ in sample_ids]
+    counts = [collections.Counter(n_independent=0, n_rescued=0) for _ in sample_ids]
     for i, row in enumerate(loops.itertuples(index=False)):
         mem = sorted(si[s] for s in row.cluster_samples.split('&'))
         sup = sorted(si[s] for s in row.supporting_samples.split('&'))
@@ -102,23 +102,20 @@ def main():
         assert set(sup).issubset(mem)
         independent[i], rescued[i] = ind, res
         members.append(mem); supporters.append(sup)
-        for s in mem:
-            counts[s]['annotations'] += 1
-            counts[s]['independent' if s in ind else 'rescued' if s in res else 'inferred'] += 1
+        for s in ind:
+            counts[s]['n_independent'] += 1
+        for s in res:
+            counts[s]['n_rescued'] += 1
 
     samples = []
     for i, sid in enumerate(sample_ids):
-        a, c, q = raw_by_id[sid], cur_by_id[sid], qc[sid]
-        samples.append(dict(index=i, id=sid, source=a['source'], cell=c['cell_type_normalized'],
-            cellRaw=c['cell_type_raw'], condition=c['biological_condition'], treatment=c['treatment'],
-            perturbation=c['perturbation'], timepoint=c['timepoint'], differentiation=c['differentiation_state'],
-            geneticModification=c['genetic_modification'], study=c['original_study'],
-            accessions=a['external_accessions'], protocol=a['protocol'], enzyme=a['protocol_subtype_or_enzyme'],
-            coverage=int(a['coverage_5kb_total_contacts']), balance=a['balance_qc_status'],
-            balanceEvidence=a['balance_qc_evidence_url'], provenance=c['provenance_status'],
-            validFraction=finite(q['finite_positive_weight_fraction']), availableFraction=finite(avail[sid]['available_patch_fraction']),
-            significantPixels=int(q['n_significant_pixels']), testedPixels=int(q['n_tested_pixels']), callingRate=finite(q['significant_pixel_rate'], 12),
-            **dict(counts[i])))
+        m, q = metadata.loc[sid].to_dict(), qc[sid]
+        m.update(background_id=m.pop('biosample_group_id'), condition_label=m['condition_detail'],
+                 coverage=int(m['coverage']), source_conflict=m['source_conflict'] == '1')
+        samples.append(dict(m, sample_idx=i, sample_id=sid,
+            valid_fraction=finite(q['finite_positive_weight_fraction']), available_fraction=finite(avail[sid]['available_patch_fraction']),
+            significant_pixels=int(q['n_significant_pixels']), tested_pixels=int(q['n_tested_pixels']),
+            calling_rate=finite(q['significant_pixel_rate'], 12), **counts[i]))
     dump(data / 'samples.json', samples)
     print('Map metadata and support classes checked', flush=True)
 
@@ -137,7 +134,7 @@ def main():
 
     genes = read_genes()
     dump(data / 'genes.json.gz', genes, True)
-    release = dict(release=paths.RELEASE, samples=len(samples), cellTypes=len({s['cell'] for s in samples}),
+    release = dict(release=settings.RELEASE, samples=len(samples), biosampleGroups=len({s['background_id'] for s in samples}),
         groupLoops=len(loops),
         uniqueCoordinates=len(loops.drop_duplicates(['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2'])),
         annotations=int(loops.n_cluster_samples.sum()), supportingAssociations=n_strict,

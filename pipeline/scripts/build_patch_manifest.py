@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the approved seven-offset 3-Mb patch grid and prove exact ownership."""
+"""Build the grid of genomic regions (patches) and check that every bin pair belongs to one central core."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def main() -> None:
             qc.get("status") == "pass"
             and qc.get("config_sha256") == config.get("config_sha256")
         ):
-            print("[geometry] reuse validated seven-offset manifest", flush=True)
+            print("[geometry] reuse validated region manifest", flush=True)
             return
 
     manifest = pd.read_csv(args.result_dir / "sample_manifest.tsv", sep="\t")
@@ -157,13 +157,12 @@ def main() -> None:
     patches = pd.DataFrame(rows)
     if patches["patch_id"].duplicated().any() or patches["patch_index"].duplicated().any():
         raise RuntimeError("Patch IDs or indices are not unique")
-    if config["mode"] == "full" and len(patches) != 35_567:
-        raise RuntimeError(f"Full seven-offset grid must contain 35,567 patches, got {len(patches)}")
     atomic_write_table(patches, output_path)
     atomic_write_table(pd.DataFrame(chromosome_qc), args.result_dir / "geometry_ownership_qc.tsv")
     qc = {
         "status": "pass",
-        "geometry": "seven_offsets_exact_3mb_ownership",
+        "geometry": "exact_core_ownership",
+        "max_distance_bins": maximum,
         "offset_bins": offsets,
         "n_patches": int(len(patches)),
         "n_owned_upper_band_pixels": int(patches["n_owned_upper_band_pixels"].sum()),

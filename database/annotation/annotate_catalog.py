@@ -2,7 +2,7 @@
 """Versioned many-to-many annotations of the final, group-specific catalog.
 
 Never alters loops, group membership, evidence labels, or production caches.
-Only unique 5 kb anchors are de-duplicated for interval computation.
+Only unique anchors are de-duplicated for interval computation.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -15,16 +15,18 @@ import re
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # database/
 import paths  # noqa: E402
+import settings  # noqa: E402
 
 from intervals import interval_join, promoter
-from prepare_references import EXPECTED_COUNTS, sha256
+from prepare_references import RECEIPT, sha256
 
 HERE = Path(__file__).resolve().parent
 ANNOT = paths.ANNOT
 CATALOG = paths.CATALOG
-REFERENCES = paths.REFERENCES
-CHROMS = ['chr' + str(i) for i in range(1, 23)]
-VERSION = 'gencode49_registry4_geneTSS2kb_v1'
+CHROMS = settings.chromosomes()
+BIN = settings.resolution()
+FLANK = settings.PROMOTER_FLANK
+VERSION = 'loop_annotation_v2'
 
 
 def json_write(path, data):
@@ -61,7 +63,7 @@ def read_genes(gtf):
                 continue
             attrs = dict(re.findall(r'(\S+) "([^"]*)";', fields[8]))
             start, end, strand = int(fields[3]) - 1, int(fields[4]), fields[6]
-            ps, pe, tss = promoter(start, end, strand)
+            ps, pe, tss = promoter(start, end, strand, FLANK)
             gene_id = attrs['gene_id']
             if fields[2] == 'gene':
                 if gene_id in genes:
@@ -85,14 +87,15 @@ def main():
         raise ValueError('Annotation output must not be inside the read-only production directory')
     out.mkdir(parents=True, exist_ok=True)
     catalog = args.production / 'loops/group_loops_unionloops_pass.bedpe'
-    gtf = REFERENCES / 'gencode.v49.basic.annotation.gtf.gz'
-    ccre_source = REFERENCES / 'ENCODE_Registry_V4_GRCh38_cCREs.bed'
-    receipt = REFERENCES / 'ENCODE_Registry_V4_GRCh38_cCREs.source.json'
+    gtf = settings.source_path('gencode')
+    ccre_source = settings.source_path('ccre')
+    receipt = RECEIPT
     samples_path = CATALOG / 'samples.json'
     source_paths = [catalog, gtf, ccre_source, receipt, samples_path,
                     Path(__file__).resolve(), HERE / 'intervals.py']
     inputs = {str(p): {'bytes': p.stat().st_size, 'sha256': sha256(p)} for p in source_paths}
-    if inputs[str(ccre_source)]['sha256'] != json.loads(receipt.read_text())['sha256']:
+    ccre_receipt = json.loads(receipt.read_text())
+    if inputs[str(ccre_source)]['sha256'] != ccre_receipt['sha256']:
         raise ValueError('cCRE source checksum differs from its pinned receipt')
 
     genes, transcripts = read_genes(gtf)
@@ -103,7 +106,8 @@ def main():
     if expected_genes != parsed_genes:
         raise ValueError('GENCODE genes differ from the exported gene table')
     samples = json.loads(samples_path.read_text())
-    sample_lookup = {s['id']: s for s in samples}
+    sample_lookup = {s['sample_id']: s for s in samples}
+    max_distance = int(settings.run_config()['max_loci_separation'])
     loops, anchors = [], {}
     loop_ids = set()
     per_chrom_loops = defaultdict(list)
@@ -117,8 +121,8 @@ def main():
         anchor_ids = []
         for side in (1, 2):
             start, end = int(row[f'start{side}']), int(row[f'end{side}'])
-            if start % 5000 or end - start != 5000:
-                raise ValueError('Expected final 5 kb representative pixels')
+            if start % BIN or end - start != BIN:
+                raise ValueError('Loop anchors must be single bins of the pipeline run')
             aid = f'{chrom}:{start}-{end}'
             anchors[aid] = {'id': aid, 'chr': chrom, 'start': start, 'end': end}
             anchor_ids.append(aid)
@@ -129,12 +133,14 @@ def main():
         loop = {'id': lid, 'chr': chrom, 'a1': anchor_ids[0], 'a2': anchor_ids[1],
                 'patch': row['patch_id'], 'group': row['cluster_id'], 'supporters': supporters,
                 'members': members, 'distance': int(row['distance_bp'])}
-        if loop['distance'] > 3000000:
-            raise ValueError('Loop exceeds the production 3 Mb band')
+        if loop['distance'] > max_distance:
+            raise ValueError('Loop exceeds the maximum distance of the pipeline run')
         loops.append(loop)
         per_chrom_loops[chrom].append(loop)
-    if len(loops) != json.loads((args.production / 'group_catalog_qc.json').read_text())['n_group_loops_unionloops_pass'] or len(samples) != 155:
-        raise ValueError('Unexpected production cohort/catalog; review before creating a new release')
+    if len(loops) != json.loads((args.production / 'group_catalog_qc.json').read_text())['n_group_loops_unionloops_pass']:
+        raise ValueError('The loop table is incomplete')
+    if set(sample_lookup) != set(settings.run_config()['sample_ids']):
+        raise ValueError('The maps of the catalog differ from the maps of the pipeline run')
     print(f'[inputs] {len(loops):,} group loops; {len(anchors):,} unique anchors; {len(genes):,} genes', flush=True)
 
     queries = {c: [(a['start'], a['end'], aid) for aid, a in anchors.items() if a['chr'] == c] for c in CHROMS}
@@ -157,8 +163,8 @@ def main():
             if chrom in CHROMS:
                 auto_class_counts[native_class] += 1
                 ccre_by_chrom[chrom].append((int(start), int(end), ccre_id, source_id, native_class))
-    if dict(class_counts) != EXPECTED_COUNTS:
-        raise ValueError('Official cCRE class census changed')
+    if dict(class_counts) != ccre_receipt['class_counts_all_contigs']:
+        raise ValueError('The cCRE classes differ from the source receipt')
     relevant_ccres = {}
     for chrom in CHROMS:
         records = ccre_by_chrom.pop(chrom)
@@ -187,7 +193,7 @@ def main():
                     else:
                         target = genes[fid]
                         length = (target['promoterEnd'] - target['promoterStart']) if 'promoter' in name else (target['end'] - target['start'])
-                    yield aid, fid, bp, bp / 5000, bp / length
+                    yield aid, fid, bp, bp / BIN, bp / length
         table(out / (name + '.tsv.gz'), ['anchor_id', 'feature_id', 'overlap_bp', 'anchor_fraction', 'feature_fraction'], rows())
     table(out / 'anchor_ccre_features.tsv.gz', ['ccre_id', 'chrom', 'start', 'end', 'source_anchor_id', 'native_class'],
           ((c['id'], c['chr'], c['start'], c['end'], c['source_anchor_id'], c['native_class']) for c in relevant_ccres.values()))
@@ -239,7 +245,7 @@ def main():
         links = gene_regulatory_links[gid]
         ccres = {link[3] for link in links}
         enhancer_ids = {cid for cid in ccres if relevant_ccres[cid]['native_class'] in ('pELS', 'dELS')}
-        backgrounds = {sample_lookup[s]['cell'] for lid in prom for s in loop_lookup[lid]['supporters']}
+        backgrounds = {sample_lookup[s]['background_id'] for lid in prom for s in loop_lookup[lid]['supporters']}
         coordinates = {(loop_lookup[lid]['a1'], loop_lookup[lid]['a2']) for lid in prom}
         summary = {'gene_id': gid, 'symbol': gene['symbol'], 'chrom': gene['chr'], 'biotype': gene['biotype'],
                    'gene_body_group_loops': len(body), 'promoter_group_loops': len(prom),
@@ -268,7 +274,8 @@ def main():
 
     summary = {'version': VERSION, 'production': str(args.production.resolve()), 'assembly': 'GRCh38',
         'coordinate_system': '0-based half-open; positive overlap only',
-        'promoter_rule': 'gene-level strand-aware TSS +/-2000 bp inclusive (4001 bp except clipping at origin); not all transcript promoters',
+        'sources': {k: settings.source_label(k) for k in ('gencode', 'ccre')},
+        'promoter_rule': f'gene-level strand-aware TSS +/-{FLANK} bp inclusive, clipped at the origin; not all transcript promoters',
         'samples': len(samples), 'group_loops': len(loops),
         'unique_coordinate_pairs': len({(r['a1'], r['a2']) for r in loops}),
         'unique_anchors': len(anchors), 'autosomal_gencode_genes': len(genes),
@@ -282,9 +289,9 @@ def main():
         'genes_with_promoter_ccre_links': sum(bool(gene_regulatory_links[g]) for g in genes),
         'loop_anchor_gene_relation_rows': n_gene_links, 'promoter_ccre_link_rows': n_promoter_ccre,
         'group_loops_with_promoter_ccre_links': len({x[0] for v in gene_regulatory_links.values() for x in v}),
-        'status': 'PASS', 'checks': ['production catalog identity and 155 sample IDs', 'unique group-loop IDs',
-             '5 kb autosomal anchors; 3 Mb loop band', 'GENCODE rows identical to the exported gene table',
-             'cCRE checksum and full eight-class census', 'positive many-to-many overlap',
+        'status': 'PASS', 'checks': ['maps and loops of the pipeline run', 'unique group-loop IDs',
+             'single-bin anchors within the maximum distance', 'GENCODE rows identical to the exported gene table',
+             'cCRE checksum and class counts', 'positive many-to-many overlap',
              'opposite-anchor promoter-cCRE links only; both orientations', 'group-loop identities preserved'],
         'interpretation': 'cCRE native class is cell-type agnostic; overlap is not measured activity. '
                           'Promoter-cCRE connections are physical candidate links, not causal regulatory assignments. '

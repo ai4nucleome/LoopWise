@@ -6,8 +6,8 @@ def overlap_bp(a_start, a_end, b_start, b_end):
     return max(0, min(a_end, b_end) - max(a_start, b_start))
 
 
-def promoter(start, end, strand, flank=2000):
-    """Strand-aware gene-level TSS +/- 2 kb, inclusive (4001 bp)."""
+def promoter(start, end, strand, flank):
+    """Strand-aware gene-level TSS +/- flank bp, inclusive."""
     tss = end - 1 if strand == '-' else start
     return max(0, tss - flank), tss + flank + 1, tss
 

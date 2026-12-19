@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract durable zero-filled 224x224 chromosome-wide O/E patch caches."""
+"""Write the zero-filled O/E window of every map and region, with chromosome-wide expected values."""
 
 from __future__ import annotations
 

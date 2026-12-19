@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pipeline_common import atomic_write_json, atomic_write_table, file_sha256
+from pipeline_common import atomic_write_json, atomic_write_table, check_modes, file_sha256
 
 
 PUBLISH_VERSION = "preserve_patch_dtc_group_calls_v3.2_support"
@@ -125,8 +125,7 @@ def main() -> None:
     args = parse_args()
     args.loop_dir.mkdir(parents=True, exist_ok=True)
     config = json.loads((args.result_dir / "effective_config.json").read_text())
-    if config.get("catalog_consolidation_mode") != "none_preserve_patch_dtc_group_calls":
-        raise RuntimeError("Effective config does not authorize group-call publication")
+    check_modes(config)
     index_path = args.loop_dir / "group_unionloops_index.tsv"
     index_hash = file_sha256(index_path)
     qc_path = args.result_dir / "group_catalog_qc.json"
@@ -210,7 +209,7 @@ def main() -> None:
     qc = {
         "status": "pass",
         "publish_version": PUBLISH_VERSION,
-        "catalog_consolidation_mode": "none_preserve_patch_dtc_group_calls",
+        "catalog_consolidation_mode": str(config["catalog_consolidation_mode"]),
         "cross_group_coordinate_consolidation_performed": False,
         "radius_matching_performed": False,
         "second_birch_pass_performed": False,

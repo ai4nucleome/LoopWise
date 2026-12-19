@@ -25,9 +25,9 @@ for chunk in pd.read_csv(run/'loops/group_loop_evidence.tsv.gz',sep='\t',usecols
     pixels+=int(chunk.group_loop_id.isin(ids).sum())
 assert len(loops)==support['loops']==ann['group_loops']==gene['final_group_loops']==release['groupLoops']
 assert support['supporting_associations']==release['supportingAssociations']==gene['own_evidence_associations']
-contract=dict(maps=len(manifest),backgrounds=release['cellTypes'],loops=support['loops'],coord_pairs=ann['unique_coordinate_pairs'],
+contract=dict(maps=len(manifest),backgrounds=release['biosampleGroups'],loops=support['loops'],coord_pairs=ann['unique_coordinate_pairs'],
               support=support['supporting_associations'],Independent=support['strict_class_counts']['Independent'],Rescued=support['strict_class_counts']['Rescued'],
               group_membership=support['group_membership_rows'],pixel_rows_primary=pixels,genes=gene['all_gencode_genes'],
               promoter_ccre_rows=ann['promoter_ccre_link_rows'],gene_ccre_pairs=gene['gene_ccre_pairs'])
-assert contract['maps']==155 and contract['backgrounds']==44 # merge_backgrounds.py merges the 44 source labels to 42 after the import
+assert contract['maps']==release['samples']
 (val/'import_expect.json').write_text(json.dumps(contract,indent=2)+'\n'); print(json.dumps(contract,indent=2))

@@ -13,74 +13,77 @@ import numpy as np
 import pandas as pd
 
 
-AUTOSOMES = [f"chr{i}" for i in range(1, 23)]
+# The calling scripts implement one variant of each of these steps.
+IMPLEMENTED_MODES = {
+    "local_unionloops_mode": "dtc_group_pool_then_single_birch_then_core_emit",
+    "catalog_consolidation_mode": "none_preserve_patch_dtc_group_calls",
+    "representative_score_mode": "oe_times_chromosome_expected_supporting_sample_sum",
+    "unavailable_patch_policy": "exclude_sample_patch_from_unionloops",
+}
+
+
+def check_modes(config: dict) -> None:
+    for key, value in IMPLEMENTED_MODES.items():
+        if config.get(key) != value:
+            raise ValueError(f"{key} must be {value!r}; found {config.get(key)!r}")
 
 
 def load_config(path: Path) -> dict:
+    """Read the configuration and check that its values agree with each other."""
     with path.open() as handle:
         config = json.load(handle)
     required = {
+        "assembly",
         "resolution",
         "chromosomes",
+        "input_assembly",
+        "input_assay",
+        "input_protocol",
+        "minimum_total_contacts",
         "window_bins",
         "core_bins",
         "halo_bins",
         "step_bins",
         "offset_bins",
         "max_distance_bins",
+        "expected_max_distance_bins",
+        "expected_block_bins",
+        "polaris_max_zero_fraction",
         "max_loci_separation",
         "dots_clustering_radius",
+        "dots_tile_size",
+        "lambda_bin_fdr",
+        "max_nans_tolerated",
+        "orphan_fdr_threshold",
+        "loop_strength_flank",
         "similarity_transform",
         "similarity_gaussian_sigma",
         "similarity_gaussian_mode",
         "similarity_gaussian_cval",
         "similarity_gaussian_truncate",
+        "linkage",
         "dtc_deep_split",
         "dtc_min_cluster_size",
         "dtc_pam_stage",
         "dtc_pam_respects_dendro",
+        *IMPLEMENTED_MODES,
     }
     missing = sorted(required.difference(config))
     if missing:
         raise ValueError(f"Missing config keys: {missing}")
-    if int(config["window_bins"]) != 224:
-        raise ValueError("The pipeline requires 224x224 contexts")
-    if int(config["core_bins"]) != 112 or int(config["step_bins"]) != 112:
-        raise ValueError("The pipeline requires 112-bin central ownership cores")
-    if int(config["halo_bins"]) * 2 + int(config["core_bins"]) != 224:
-        raise ValueError("halo/core geometry does not fill the 224 context")
-    if [int(value) for value in config["offset_bins"]] != [0, 112, 224, 336, 448, 560, 672]:
-        raise ValueError("The production geometry requires the approved seven offsets")
-    if int(config["max_distance_bins"]) != 600:
-        raise ValueError("The production ownership band must be 600 bins")
-    if int(config["max_loci_separation"]) != 3_000_000:
-        raise ValueError("The dots band must be 3 Mb")
-    if str(config.get("linkage")) != "average":
-        raise ValueError("The production linkage is frozen to average")
-    if str(config.get("similarity_transform")) != "gaussian_sigma1_zero_filled_full224":
-        raise ValueError("The pipeline requires Gaussian sigma=1 smoothing before O/E cosine")
-    if not (
-        float(config["similarity_gaussian_sigma"]) == 1.0
-        and str(config["similarity_gaussian_mode"]) == "constant"
-        and float(config["similarity_gaussian_cval"]) == 0.0
-        and float(config["similarity_gaussian_truncate"]) == 4.0
-    ):
-        raise ValueError("The Gaussian similarity parameters are frozen")
-    if not (
-        int(config["dtc_deep_split"]) == 2
-        and int(config["dtc_min_cluster_size"]) == 2
-        and config["dtc_pam_stage"] is True
-        and config["dtc_pam_respects_dendro"] is True
-    ):
-        raise ValueError("DTC requires deepSplit=2, MCS=2, PAM=True")
-    if str(config.get("local_unionloops_mode")) != "dtc_group_pool_then_single_birch_then_112_core_emit":
-        raise ValueError("The pipeline requires one pooled BIRCH pass per patch/DTC group")
-    if str(config.get("catalog_consolidation_mode")) != "none_preserve_patch_dtc_group_calls":
-        raise ValueError("The pipeline must preserve patch/DTC-group calls without locus consolidation")
-    if str(config.get("representative_score_mode")) != "oe_times_chromosome_expected_supporting_sample_sum":
-        raise ValueError("The pipeline requires the official supporting-sample balanced-sum score")
-    if str(config.get("unavailable_patch_policy")) != "exclude_sample_patch_from_unionloops":
-        raise ValueError("The pipeline must exclude unavailable sample-patches from local UnionLoops")
+    check_modes(config)
+    window, core, halo = (int(config[key]) for key in ("window_bins", "core_bins", "halo_bins"))
+    offsets = [int(value) for value in config["offset_bins"]]
+    if core + 2 * halo != window:
+        raise ValueError("window_bins must equal core_bins + 2 * halo_bins")
+    if int(config["step_bins"]) != core:
+        raise ValueError("step_bins must equal core_bins, so that the cores do not overlap")
+    if offsets != [index * core for index in range(len(offsets))]:
+        raise ValueError("offset_bins must be 0, core_bins, 2 * core_bins, ...")
+    if int(config["max_distance_bins"]) * int(config["resolution"]) != int(config["max_loci_separation"]):
+        raise ValueError("max_distance_bins * resolution must equal max_loci_separation")
+    if int(config["expected_max_distance_bins"]) < offsets[-1] + window - 1:
+        raise ValueError("expected_max_distance_bins must cover the largest distance in a window")
     return config
 
 
@@ -194,18 +197,11 @@ def ensure_free_space(path: Path, minimum_gib: float) -> float:
     return free_gib
 
 
-def chromosome_sort_key(chrom: str) -> int:
-    try:
-        return AUTOSOMES.index(str(chrom))
-    except ValueError:
-        return len(AUTOSOMES)
-
-
 def patch_id(chrom: str, core_row_start_bin: int, offset_bins: int) -> str:
     return f"{chrom}_r{int(core_row_start_bin):06d}_o{int(offset_bins):03d}"
 
 
-def owner_key(bin1: int, bin2: int, core_bins: int = 112) -> tuple[int, int]:
+def owner_key(bin1: int, bin2: int, core_bins: int) -> tuple[int, int]:
     """Return (row-core start, column offset) for one upper-band pixel."""
     if bin1 >= bin2:
         raise ValueError("owner_key requires bin1 < bin2")

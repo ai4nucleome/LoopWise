@@ -1,0 +1,19 @@
+sample_id	external_accessions	retained_sample_id	reason
+HIC00039	GSM2809575, GSM2809576, GSM2809577, GSM2809578	4DNFIBSLD9S9	sequencing runs are a subset of those in the retained 4DN map
+HIC00041	GSM2809563, GSM2809564, GSM2809565, GSM2809566	4DNFI2NUHMIM	sequencing runs are a subset of those in the retained 4DN map
+HIC00045	GSM2809567, GSM2809568, GSM2809569, GSM2809570	4DNFINKNVML6	sequencing runs are a subset of those in the retained 4DN map
+HIC00047	GSM2809571, GSM2809572, GSM2809573, GSM2809574	4DNFIACWCWO1	sequencing runs are a subset of those in the retained 4DN map
+HIC00090	GSM2825569, GSM2825570	4DNFIS6HAUPP	same sequencing runs as the retained 4DN map
+HIC00151	GSM3044587, GSM3044589, GSM3044592	HIC00150	apparent mixture of two control samples and one NaCl-treated sample
+HIC00172	GSM3262956, GSM3262957	4DNFIT5YVTLO	probable overlap with the retained 4DN map of the same H9 cardiac differentiation series
+HIC00173	GSM3262962, GSM3262963	4DNFIPO1DGLH	probable overlap with the retained 4DN map of the same H9 cardiac differentiation series
+HIC00174	GSM3262964, GSM3262965	4DNFIIOUG5RF	probable overlap with the retained 4DN map of the same H9 cardiac differentiation series
+HIC00175	GSM3262966, GSM3262967	4DNFI8RH55DO	probable overlap with the retained 4DN map of the same H9 cardiac differentiation series
+HIC00273	GSM2494290, GSM2494294, GSM2494298	4DNFIT64Q7A3	same sequencing runs as the retained 4DN map
+HIC00274	GSM2494291, GSM2494295, GSM2494299	4DNFILU5P5GI	sequencing runs are a subset of those in the retained 4DN map
+HIC00275	GSM2494292, GSM2494296, GSM2494300	4DNFIOND1BJD	same sequencing runs as the retained 4DN map
+HIC00276	GSM2494293, GSM2494297, GSM2494301	4DNFIQ6VCXFB	same sequencing runs as the retained 4DN map
+HIC00319	GSM1551599, GSM1551600, GSM1551601, GSM1551602, GSM1551603, GSM1551604, GSM1551605	4DNFIJTOIGOI	same sequencing runs as the retained 4DN map
+HIC00320	GSM1551618, GSM1551619, GSM1551620, GSM1551621, GSM1551622, GSM1551623	4DNFI18UHVRO	same sequencing runs as the retained 4DN map
+HIC00321	GSM1551624, GSM1551625, GSM1551626, GSM1551627, GSM1551628	4DNFI5IHU27G	same sequencing runs as the retained 4DN map
+HIC00322	GSM1551614, GSM1551615, GSM1551616	4DNFI43WFPJ5	same sequencing runs as the retained 4DN map

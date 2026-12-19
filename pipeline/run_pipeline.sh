@@ -25,7 +25,7 @@ usage() {
     cat <<'USAGE'
 Usage: run_pipeline.sh --full --hic-data-dir DIR [options]
 
-Run all maps on chromosomes 1-22.
+Run all maps of the sample table on the chromosomes of the configuration.
 
 Options
   --hic-data-dir DIR  directory that contains the .mcool files at the metadata relative_path
@@ -168,7 +168,7 @@ run_stage 0 "check the Hi-C maps and freeze the sample table" \
         --result-dir "$run_dir" --durable-root "$durable_root" "${force_args[@]}"
 
 force_args=(); if is_forced 1; then force_args+=(--force); fi
-run_stage 1 "genomic regions up to 3 Mb and their central cores" \
+run_stage 1 "genomic regions and their central cores" \
     "$pipeline_python" "$pipeline_dir/scripts/build_patch_manifest.py" \
         --result-dir "$run_dir" "${force_args[@]}"
 

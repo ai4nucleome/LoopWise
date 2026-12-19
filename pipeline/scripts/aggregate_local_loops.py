@@ -2,11 +2,11 @@
 """Call loops jointly in every region (patch) and local group (DTC group) with the UnionLoops rules.
 
 For each patch and DTC sample group this stage pools the member samples'
-whole-chromosome significant pixels, performs exactly one 20-kb BIRCH pass on
+whole-chromosome significant pixels, performs exactly one BIRCH pass on
 the pooled coordinates, selects one real candidate pixel per BIRCH component
 with the official supporting-sample balanced-contact sum, applies the corrected
 singleton policy within that same DTC group, and publishes only representatives
-inside the non-overlapping central 112x112 core.
+inside the non-overlapping central core.
 
 No result from one DTC group is combined with another group. No local
 representative is spatially clustered again downstream.
@@ -30,14 +30,21 @@ import numpy as np
 import pandas as pd
 from cooltools.api.dotfinder import clust_2D_pixels
 
-from pipeline_common import atomic_write_json, atomic_write_table, canonical_bedpe, file_sha256
+from pipeline_common import (
+    IMPLEMENTED_MODES,
+    atomic_write_json,
+    atomic_write_table,
+    canonical_bedpe,
+    check_modes,
+    file_sha256,
+)
 
 
 logging.getLogger().setLevel(logging.WARNING)
 
 AGGREGATION_VERSION = "patch_dtc_group_complete_unionloops_v3.2_availability_gate"
 SINGLETON_FILTER_VERSION = "corrected_multisample_shared_anchor_v1"
-REPRESENTATIVE_SCORE_MODE = "oe_times_chromosome_expected_supporting_sample_sum"
+REPRESENTATIVE_SCORE_MODE = IMPLEMENTED_MODES["representative_score_mode"]
 _AGGREGATION_CONTEXT: dict | None = None
 Q_COLUMNS = [
     "la_exp.lowleft.qval",
@@ -179,7 +186,7 @@ def expand_sample_pixels_to_contexts(
     halo: int,
     maximum: int,
 ) -> tuple[pd.DataFrame, dict]:
-    """Map each upper-band pixel to all overlapping 224-bin contexts."""
+    """Map each upper-band pixel to all overlapping windows."""
     if frame.empty:
         return frame.copy(), {
             "n_filtered_pixel_rows": 0,
@@ -267,7 +274,7 @@ def expand_sample_pixels_to_contexts(
         validate="many_to_one",
     )
     if owner_check["patch_id"].isna().any():
-        raise RuntimeError(f"Unowned 3-Mb significant pixels for {sample_id}")
+        raise RuntimeError(f"Significant pixels outside all regions for {sample_id}")
 
     expanded = expanded.merge(
         assignment_lookup[
@@ -370,7 +377,9 @@ def choose_official_representative(
     rows = bin1 - int(patch.context_row_start_bin)
     columns = bin2 - int(patch.context_col_start_bin)
     distances = np.abs(bin2 - bin1)
-    if np.any(rows < 0) or np.any(columns < 0) or np.any(rows >= 224) or np.any(columns >= 224):
+    n_rows = int(patch.context_row_end_bin) - int(patch.context_row_start_bin)
+    n_columns = int(patch.context_col_end_bin) - int(patch.context_col_start_bin)
+    if np.any(rows < 0) or np.any(columns < 0) or np.any(rows >= n_rows) or np.any(columns >= n_columns):
         raise RuntimeError(f"Candidate outside context: {patch.patch_id}")
     scores = np.zeros(len(candidates), dtype=np.float64)
     finite_any = np.zeros(len(candidates), dtype=bool)
@@ -664,12 +673,7 @@ def main() -> None:
     dots_qc = json.loads((args.result_dir / "enriched_pixel_stage_qc.json").read_text())
     if dots_qc.get("status") != "pass":
         raise RuntimeError("Full dots stage is not complete")
-    if config.get("local_unionloops_mode") != "dtc_group_pool_then_single_birch_then_112_core_emit":
-        raise RuntimeError("Effective config does not authorize independent group UnionLoops")
-    if config.get("representative_score_mode") != REPRESENTATIVE_SCORE_MODE:
-        raise RuntimeError("Effective config does not authorize official representative scoring")
-    if config.get("unavailable_patch_policy") != "exclude_sample_patch_from_unionloops":
-        raise RuntimeError("Effective config does not authorize the UnionLoops availability gate")
+    check_modes(config)
     manifest = pd.read_csv(args.result_dir / "sample_manifest.tsv", sep="\t")
     patches = pd.read_csv(args.result_dir / "patch_manifest.tsv", sep="\t")
     assignments = pd.read_csv(args.result_dir / "cluster_assignments.tsv.gz", sep="\t")

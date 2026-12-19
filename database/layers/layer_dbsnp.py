@@ -1,12 +1,13 @@
 #!/usr/bin/env python
-"""Annotation layer: dbSNP 155 common variants located in loop anchors (rsID → position lookup for the batch annotation and variant-to-gene tools).
+"""Annotation layer: dbSNP common variants located in loop anchors (rsID → position lookup for the batch annotation and variant-to-gene tools).
 
-Source: UCSC dbSnp155Common.bb (bigBed, GRCh38, 0-based chromStart). Read with pybbi; only variants whose
+Source: UCSC bigBed of common variants (GRCh38, 0-based chromStart). Read with pybbi; only variants whose
 chromStart lies in a loop anchor are kept. Table annot.snp(rsid PRIMARY KEY, chrom, pos0, anchor_id, ref, alts).
 """
 import pandas as pd
 
-from common import AUTOSOMES, RAW, anchors, connect, copy, points_to_anchors, report
+from common import CHROMS, anchors, connect, copy, points_to_anchors, report
+import settings  # noqa: E402  (database/ is on sys.path via common)
 
 SQL = """
 CREATE SCHEMA IF NOT EXISTS annot;
@@ -20,9 +21,9 @@ def main():
     conn.execute(SQL)
     ids = set(anchors(conn).anchor_id)
     import bbi
-    f = bbi.open(f"{RAW}/dbsnp/dbSnp155Common.bb")
+    f = bbi.open(str(settings.source_path("dbsnp")))
     n = kept = 0
-    for chrom in AUTOSOMES:
+    for chrom in CHROMS:
         size = f.chromsizes[chrom]
         parts = []
         for s0 in range(0, size, 5_000_000):

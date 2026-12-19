@@ -1,11 +1,12 @@
 # LoopWise
 
-Chromatin loops link distal regulatory elements and non-coding variants to candidate target genes. Many public Hi-C maps are too sparse for reliable loop calling, and few databases reconcile loops across maps. We present [LoopWise](https://loopwise.nucleome.ai), which calls loops jointly across 155 human Hi-C maps from 42 cell and tissue types by pooling significant pixels among maps with similar local contacts. Across all Hi-C maps, LoopWise identifies 920,863 loops (46% recovered by pooling), corresponding to 96,656 unique loops. Users can query loops by gene, variant or trait, trace each loop to its supporting pixels and compare support across cell types.
+Chromatin loops contribute to genome organisation and can modulate gene expression by bringing promoters into contact with distal regulatory elements. Hi-C enables genome-wide loop detection, but weak signals and imprecise anchor positions make loops difficult to match across samples. [LoopWise](https://loopwise.nucleome.ai) is a database of 93,199 loops from 137 human Hi-C maps. For each genomic region, we grouped samples with similar chromatin folding patterns and called loops jointly within each group. LoopWise identifies the samples that support each loop, even when single-sample analysis does not detect it. Researchers can then compare the underlying Hi-C signals across cell types.
 
-[![LoopWise homepage with the search bar and summary statistics for 155 Hi-C maps](figs/loopwise_homepage.png)](https://loopwise.nucleome.ai/)
+[![LoopWise homepage with the search bar and summary statistics for 137 Hi-C maps](figs/loopwise_homepage.png)](https://loopwise.nucleome.ai/)
 
 This repository contains the code for joint loop calling, loop annotation and database construction.
-You can also [explore the catalogue](https://loopwise.nucleome.ai/) or [download the loop tables](https://loopwise.nucleome.ai/download.html) directly.
+The source code and analysis scripts used in the paper are archived on [Zenodo](https://doi.org/10.5281/zenodo.25409524).
+You can also explore the catalogue or [download the loop tables](https://loopwise.nucleome.ai/download.html) directly.
 
 ## Repository layout
 
@@ -13,7 +14,7 @@ You can also [explore the catalogue](https://loopwise.nucleome.ai/) or [download
 | --- | --- |
 | [`pipeline/`](pipeline/README.md) | Joint loop calling, local groups, supporting maps, support classes and loop strength |
 | [`database/`](database/README.md) | Loop annotation, PostgreSQL import and export of the download files |
-| [`metadata/`](metadata/README.md) | The map list, sample annotations, cell and tissue labels and chromosome arms used for the published catalogue |
+| [`metadata/`](metadata/README.md) | The map list, sample names, biosample groups, conditions and matches to external resources used for the published catalogue |
 
 ## Installation
 
@@ -27,9 +28,9 @@ The database build also uses PostgreSQL, BEDTools, FIMO from the MEME Suite and 
 
 ## Input data
 
-**Hi-C maps.** [`metadata/hic_maps.tsv`](metadata/hic_maps.tsv) lists the 155 maps, including 86 from 3DIV and 69 from the 4D Nucleome Data Portal. Download the `.mcool` files and arrange them under one directory using the `relative_path` column. LoopWise reads the 5-kb GRCh38 matrices and their stored balancing weights.
+**Hi-C maps.** [`metadata/hic_maps.tsv`](metadata/hic_maps.tsv) lists the 137 maps, including 68 from 3DIV and 69 from the 4D Nucleome Data Portal. Download the `.mcool` files and arrange them under one directory using the `relative_path` column. LoopWise reads the 5-kb GRCh38 matrices and their stored balancing weights.
 
-**Metadata.** The [sample tables](metadata/README.md) describe the published cohort. Both steps below use these tables by default. To use a separate copy, set `LOOPWISE_METADATA_DIR` to its directory before running either step.
+**Metadata and configuration.** The [metadata tables](metadata/README.md) describe the maps. The settings are in [`pipeline/configs/production.json`](pipeline/configs/production.json) and [`database/config.json`](database/config.json). To update the catalogue, edit these files and rerun the steps below. To use a separate copy of the tables, set `LOOPWISE_METADATA_DIR` to its directory before running either step.
 
 **Annotations.** The database build downloads the [annotation sources](database/README.md#annotation-sources) automatically.
 
@@ -55,7 +56,7 @@ bash database/build_database.sh
 
 The build writes downloaded and derived files to `work/` and exports the loop tables to `work/release/`. Set `LOOPWISE_WORK` to use a different working directory.
 
-The 155 Hi-C maps take about 680 GB and their O/E files about 450 GB. The published catalogue was built on a server with 128 logical CPUs. A CUDA GPU can speed up the similarity stage. See the [pipeline options](pipeline/README.md#usage) to adjust worker counts for your hardware.
+The 137 Hi-C maps take about 676 GB and their O/E files about 420 GB. The published catalogue was built on a server with 128 logical CPUs. A CUDA GPU can speed up the similarity stage. See the [pipeline options](pipeline/README.md#usage) to adjust worker counts for your hardware.
 
 ## Names used in the code
 
@@ -67,9 +68,9 @@ Some names in the code and the tables differ from the article.
 | `cluster_id`, DTC group | local group |
 | `group_loop_id`, `loop_name` | loop record |
 | `sample`, `sample_id` | Hi-C map |
-| `background` | cell or tissue type |
+| `background` | biosample group |
 | `association_class`, `strict_class` | Independent or Rescued |
 
-## Data and code availability
+## Licence
 
-The source code and loop tables share one [Zenodo record](https://zenodo.org/records/25220192). Hi-C maps and third-party annotations retain their original licences.
+The source code is released under the [MIT licence](LICENSE). Hi-C maps and third-party annotations retain their original licences. 

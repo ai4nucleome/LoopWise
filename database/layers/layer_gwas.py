@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Annotation layer: GWAS Catalog variants at loop anchors and variant → candidate target gene links.
 
-Source: NHGRI-EBI GWAS Catalog, associations with ontology annotation (full release file in raw_annotations/gwas).
+Source: NHGRI-EBI GWAS Catalog, associations with ontology annotation (full release file).
 Positions: CHR_ID / CHR_POS are GRCh38, 1-based → pos0 = CHR_POS - 1. Autosomes only; multi-SNP haplotype rows
 (CHR_ID containing ';' or 'x') are skipped and counted.
 
@@ -18,7 +18,8 @@ import zipfile
 
 import pandas as pd
 
-from common import AUTOSOMES, RAW, anchors, connect, copy, points_to_anchors, report
+from common import BIN, CHROMS, anchors, connect, copy, points_to_anchors, report
+import settings  # noqa: E402  (database/ is on sys.path via common)
 
 SQL = """
 CREATE SCHEMA IF NOT EXISTS annot;
@@ -61,17 +62,17 @@ def split_traits(g, rep):
 
 
 def main():
-    zf = zipfile.ZipFile(f"{RAW}/gwas/gwas-catalog-associations_ontology-annotated-full.zip")
+    zf = zipfile.ZipFile(settings.source_path("gwas"))
     name = zf.namelist()[0]
     cols = ["CHR_ID", "CHR_POS", "SNPS", "DISEASE/TRAIT", "MAPPED_TRAIT", "MAPPED_TRAIT_URI", "P-VALUE", "PVALUE_MLOG",
             "OR or BETA", "STRONGEST SNP-RISK ALLELE", "MAPPED_GENE", "PUBMEDID", "STUDY ACCESSION"]
     g = pd.read_csv(zf.open(name), sep="\t", usecols=cols, dtype=str, low_memory=False)
-    rep = {"source_file": name, "rows_total": len(g)}
+    rep = {"source": settings.source_label("gwas"), "source_file": name, "rows_total": len(g)}
     single = g.CHR_ID.notna() & g.CHR_POS.notna() & ~g.CHR_ID.str.contains(r"[;x]", na=True) & ~g.CHR_POS.str.contains(r"[;x]", na=True)
     rep["rows_multi_or_missing_position"] = int((~single).sum())
     g = g[single].copy()
     g["chrom"] = "chr" + g.CHR_ID.str.strip()
-    g = g[g.chrom.isin(AUTOSOMES)]
+    g = g[g.chrom.isin(CHROMS)]
     g["pos0"] = pd.to_numeric(g.CHR_POS, errors="coerce") - 1
     g = g[g.pos0.notna() & g.SNPS.str.match(r"^rs\d+$", na=False)]
     g["pos0"] = g.pos0.astype(int)
@@ -130,7 +131,7 @@ def main():
     mism = 0
     for rs in sample:
         chrom, pos0 = conn.execute("select chrom, pos0 from annot.gwas_variant where rsid=%s", (rs,)).fetchone()
-        b = pos0 // 5000 * 5000
+        b = pos0 // BIN * BIN
         exp = set(conn.execute("""select l.group_loop_id, gl.gene_id from core.loop l join core.loop_gene_link gl using (loop_idx)
             where l.chrom = %s and gl.relation = 'promoter' and ((l.start1 = %s and gl.gene_anchor_side = 2) or (l.start2 = %s and gl.gene_anchor_side = 1))""",
             (chrom, b, b)).fetchall())
@@ -138,8 +139,6 @@ def main():
         mism += exp != got
     rep["spot_check_variants"] = len(sample)
     rep["spot_check_mismatches"] = mism
-    rep["example_rs6983267"] = conn.execute("""select v.rsid, v.anchor_id, count(distinct g.gene_id) from annot.gwas_variant v
-        left join annot.variant_gene g using (rsid) where v.rsid = 'rs6983267' group by 1, 2""").fetchall()
     rep["pass"] = mism == 0 and rep["variants_in_loop_anchors"] > 0
     report("gwas", rep)
 

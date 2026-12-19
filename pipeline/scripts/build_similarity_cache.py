@@ -20,7 +20,7 @@ from scipy.ndimage import gaussian_filter
 from pipeline_common import atomic_write_json, atomic_write_table, config_sha256, file_sha256
 
 
-SIMILARITY_VERSION = "polaris_gaussian_sigma1_zero_filled_full224_cosine_v3"
+SIMILARITY_VERSION = "polaris_gaussian_zero_filled_cosine_v3"
 SIMILARITY_EXECUTION_VERSION = "chromosome_parallel_gaussian_batched_gpu_v2"
 _SIMILARITY_DEVICE = "cpu"
 
@@ -131,7 +131,7 @@ def cosine_batch(
 
 
 def gaussian_smooth_oe_batch(values: np.ndarray, config: dict) -> np.ndarray:
-    """Apply the frozen paper-analysis transform without smoothing across patches."""
+    """Smooth each O/E window with the Gaussian kernel of the configuration, without smoothing across windows."""
     if values.ndim != 3:
         raise ValueError(f"Expected patch,row,column array; found {values.shape}")
     matrices = np.asarray(values, dtype=np.float32).copy()
@@ -322,7 +322,8 @@ def build_chromosome(
         "execution_version": SIMILARITY_EXECUTION_VERSION,
         "compute_device": _SIMILARITY_DEVICE,
         "batch_size": int(batch_size),
-        "feature_policy": "zero_filled_then_gaussian_sigma1_full_224x224_no_triangle_no_symmetrization",
+        "feature_policy": "zero_filled_then_gaussian_full_window_no_triangle_no_symmetrization",
+        "window_bins": int(config["window_bins"]),
         "similarity_transform": str(config["similarity_transform"]),
         "gaussian_sigma": [0.0, float(config["similarity_gaussian_sigma"]),
                            float(config["similarity_gaussian_sigma"])],
@@ -330,7 +331,8 @@ def build_chromosome(
         "gaussian_cval": float(config["similarity_gaussian_cval"]),
         "gaussian_truncate": float(config["similarity_gaussian_truncate"]),
         "invalid_value_policy": "zero_before_smoothing",
-        "availability_policy": "zero_fraction_le_0.90_and_positive_norm",
+        "availability_policy": "zero_fraction_at_most_maximum_and_positive_norm",
+        "maximum_zero_fraction": float(config["polaris_max_zero_fraction"]),
         "chrom": chrom,
         "n_patches": n_patches,
         "n_samples": n_samples,
@@ -355,16 +357,6 @@ def main() -> None:
     args = parse_args()
     args.similarity_dir.mkdir(parents=True, exist_ok=True)
     config = json.loads((args.result_dir / "effective_config.json").read_text())
-    if not (
-        config.get("similarity_transform") == "gaussian_sigma1_zero_filled_full224"
-        and float(config.get("similarity_gaussian_sigma", -1)) == 1.0
-        and config.get("similarity_gaussian_mode") == "constant"
-        and float(config.get("similarity_gaussian_cval", -1)) == 0.0
-        and float(config.get("similarity_gaussian_truncate", -1)) == 4.0
-    ):
-        raise RuntimeError(
-            "Effective config is not the approved zero-filled Gaussian sigma=1 similarity"
-        )
     manifest_path = args.result_dir / "sample_manifest.tsv"
     patches_path = args.result_dir / "patch_manifest.tsv"
     manifest = pd.read_csv(manifest_path, sep="\t")
